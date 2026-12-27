@@ -211,10 +211,10 @@ Campo extra é todo campo que não corresponde a uma coluna com nome no cabeçal
 
 ### Filmes repetidos (ADR-0002)
 
-- Um **Filme** é identificado por ano + título exatos. Só uma linha por **Filme** é importada.
-- Só linhas que passaram nas regras acima participam da comparação.
-- Entre as linhas do mesmo **Filme**, vale a que marca **Vencedor**; se nenhuma marcar, ou se mais de uma marcar, vale a primeira do arquivo.
-- A linha escolhida vale por inteiro: **Estúdios** e **Produtores** das linhas preteridas não são combinados com os dela.
+- Duas linhas são o mesmo **Filme** só quando são iguais em tudo exceto no `winner`: mesmo ano, mesmo título exato, mesmos **Estúdios** e mesmos **Produtores**. Só uma linha por **Filme** é importada.
+- Linhas com o mesmo ano e título, mas **Estúdios** ou **Produtores** diferentes, são **Filmes** diferentes: todas são importadas e nenhuma vira **Linha rejeitada**.
+- Só linhas que passaram nas regras acima participam da comparação, e ela é feita depois dessas regras: com o ano já lido como número e com os **Estúdios** e os **Produtores** já separados, na ordem do crédito. Diferenças que as regras por linha apagam (espaços nas pontas e repetidos, "A and B" e "A, B") não separam duas linhas; a ordem dos nomes separa.
+- Entre as linhas do mesmo **Filme**, vale a primeira que marca **Vencedor**; se nenhuma marcar, vale a primeira do arquivo.
 - As preteridas viram **Linhas rejeitadas** com o motivo `duplicate_movie`. A preterida pode vir antes da escolhida no arquivo.
 
 ### Linhas rejeitadas (ADR-0001)
@@ -234,7 +234,7 @@ Campo extra é todo campo que não corresponde a uma coluna com nome no cabeçal
 
 Banco SQLite em memória, criado a cada inicialização.
 
-- **Filmes**: identificador, ano, título, **Estúdios** (a lista serializada na própria linha) e a marca de **Vencedor**. Ano + título é único.
+- **Filmes**: identificador, ano, título, **Estúdios** (a lista serializada na própria linha) e a marca de **Vencedor**. Ano + título não é único: dois **Filmes** podem ter o mesmo ano e título com créditos diferentes (ADR-0002).
 - **Produtores**: identificador e nome, com nome único.
 - **Ligação Filme–Produtor**: um registro por crédito, com a posição do **Produtor** no crédito do **Filme**.
 - **Linhas rejeitadas**: número da linha, conteúdo original e motivo.
@@ -267,7 +267,7 @@ Os três recursos respondem só a GET (e a HEAD, que o Fastify oferece junto), c
 }
 ```
 
-**`GET /movies`** responde 200 com a lista completa, sem paginação, ordenada por ano e depois por título:
+**`GET /movies`** responde 200 com a lista completa, sem paginação, ordenada por ano, depois por título e, entre **Filmes** de mesmo ano e título, pela ordem do arquivo:
 
 ```json
 [
@@ -372,7 +372,9 @@ Com cenários, para os **Intervalos de prêmios**:
 Com cenários, para a **Importação**:
 
 - cada motivo de rejeição produz uma **Linha rejeitada** com o número da linha, o conteúdo original e o motivo certos, e as demais linhas são importadas;
-- repetidos: a linha que marca **Vencedor** vale, venha antes ou depois; com duas marcando, ou nenhuma, vale a primeira; a preterida aparece em `GET /rejected-rows`;
+- repetidos (linhas iguais exceto no `winner`): a linha que marca **Vencedor** vale, venha antes ou depois; com mais de uma marcando, vale a primeira das que marcam; com nenhuma, a primeira do arquivo; a preterida aparece em `GET /rejected-rows`;
+- mesmo ano e título com **Estúdios** ou **Produtores** diferentes: os dois **Filmes** são importados e `GET /rejected-rows` vem vazio;
+- linhas que só diferem por espaços ou pela forma de separar os **Produtores** ("A and B" e "A, B") são o mesmo **Filme**;
 - um **Vencedor** repetido no arquivo não gera intervalo 0;
 - `winner` com `Yes` e com ` YES ` (espaços nas pontas) marca **Vencedor**: os **Filmes** aparecem em `GET /movies?winner=true` e as **Vitórias** entram nos intervalos; um valor diferente, como `no` ou `yess`, não marca;
 - aspa nunca fechada: num arquivo com linhas boas, depois uma linha com aspa aberta no início de um campo e mais linhas em seguida, os **Filmes** anteriores aparecem em `GET /movies`, e `GET /rejected-rows` traz uma única `malformed_row` com o número da linha em que a aspa abre e, no conteúdo, o texto dessa linha até o fim do arquivo; os **Filmes** das linhas seguintes não aparecem;
@@ -428,6 +430,7 @@ O levantamento (26 perguntas, registrado em `docs/interacoes-chats/`) definiu as
 - o ponto de teste único, na fábrica da aplicação, com requisições HTTP simuladas;
 - `yes` vale sem diferenciar maiúsculas e com espaços nas pontas, com teste para `Yes` e ` YES ` (ADR-0001);
 - um **Produtor** repetido no crédito do mesmo **Filme** conta uma vez;
+- só é repetição a linha igual a outra em tudo exceto no `winner`; mesmo ano e título com créditos diferentes são **Filmes** diferentes, e entre as repetidas vale a primeira que marca **Vencedor** (ADR-0002, decidido na implementação da etapa 2);
 - campos extras vazios são ignorados, com rejeição por `column_mismatch` só quando algum campo extra tem conteúdo, e com teste do arquivo com `;` sobrando em todas as linhas (ADR-0001);
 - quebras de linha LF, CRLF e mistas são aceitas com `record_delimiter` explícito, com testes de BOM, CRLF, mistura e linhas em branco no meio e no fim;
 - o conteúdo original das **Linhas rejeitadas** vem do `raw` do `csv-parse`, sem os CR e LF das pontas;
@@ -469,6 +472,7 @@ Os pontos abaixo completam lacunas que nem o levantamento nem a revisão cobrira
 - "Sid and Marty Krofft" vira dois **Produtores**, "Sid" e "Marty Krofft" (ADR-0003).
 - "Brian Robbinsand Sharla Sumpter Bridgett", erro de digitação do arquivo oficial, fica como um **Produtor** só.
 - "Michael DeLuca" (2008) e "Michael De Luca" (2015) são dois **Produtores** com uma **Vitória** cada (ADR-0003).
+- Dois **Vencedores** com o mesmo ano e título e créditos diferentes são dois **Filmes**: um **Produtor** creditado nos dois recebe duas **Vitórias** no mesmo ano e um **Intervalo de prêmios** 0 (ADR-0002).
 - Os intervalos podem ter sido calculados sem as **Linhas rejeitadas**; quem consome a API confere em `GET /rejected-rows` (ADR-0001).
 - Uma aspa aberta no início de um campo e nunca fechada leva junto todas as linhas seguintes do arquivo, que aparecem em uma única **Linha rejeitada**.
 - Se houver outra aspa mais adiante no arquivo, uma aspa aberta pode juntar linhas em um único **Filme**, sem gerar **Linha rejeitada**.

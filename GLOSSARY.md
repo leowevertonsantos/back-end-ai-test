@@ -9,7 +9,7 @@ Cada termo traz entre parênteses o identificador em inglês usado no código e 
 ### Premiação
 
 **Filme** (`Movie`):
-Uma obra indicada à categoria Pior Filme em um ano, identificada pelo par ano + título exatos. Todo **Filme** deste contexto é um indicado.
+Uma obra indicada à categoria Pior Filme em um ano, identificada pelo ano, pelo título e pelos **Estúdios** e **Produtores** creditados. Mesmo ano e título com créditos diferentes são **Filmes** diferentes; todo **Filme** deste contexto é um indicado.
 _Evitar_: Indicado, título, registro
 
 **Vencedor** (`winner`):

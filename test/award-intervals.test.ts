@@ -425,3 +425,23 @@ test("a semicolon left over at the end of every row gives the same Award interva
   assert.deepEqual(await awardIntervals(inRows), expected);
   assert.deepEqual(await awardIntervals(inHeaderToo), expected);
 });
+
+test("a file with 150,000 Award intervals is answered like any other", async (t) => {
+  // One Producer wins 150,001 times: the first interval is 1, the last is 3
+  // and every one of the 149,998 between them is 2.
+  const rows = [HEADER, "1;Movie 0;Studio;Producer A;yes", "2;Movie 1;Studio;Producer A;yes"];
+  let year = 2;
+  for (let index = 2; index < 150_000; index++) {
+    year += 2;
+    rows.push(`${year};Movie ${index};Studio;Producer A;yes`);
+  }
+  const lastYear = year + 3;
+  rows.push(`${lastYear};Movie 150000;Studio;Producer A;yes`);
+
+  const app = await startApp(t, rows.join("\n"));
+
+  assert.deepEqual(await awardIntervals(app), {
+    min: [{ producer: "Producer A", interval: 1, previousWin: 1, followingWin: 2 }],
+    max: [{ producer: "Producer A", interval: 3, previousWin: year, followingWin: lastYear }],
+  });
+});

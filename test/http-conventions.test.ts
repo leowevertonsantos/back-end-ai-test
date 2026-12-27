@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { DatabaseSync, StatementSync } from "node:sqlite";
 import { test } from "node:test";
 import { startApp } from "./support/app.ts";
 
@@ -73,5 +74,40 @@ test("the three resources respond to GET and to HEAD with a JSON Content-Type", 
       assert.equal(response.statusCode, 200);
       assert.match(String(response.headers["content-type"]), /^application\/json/);
     }
+  }
+});
+
+test("a malformed URL responds 400", async (t) => {
+  const app = await startApp(t);
+
+  const requests = [
+    { method: "GET", url: "/%" },
+    { method: "GET", url: "/movies%" },
+    { method: "GET", url: "/movies/%E0%A4%A" },
+    { method: "POST", url: "/movies%zz" },
+  ] as const;
+
+  for (const request of requests) {
+    const response = await app.inject(request);
+    assertErrorBody(response, 400, "Bad Request");
+  }
+});
+
+test("an unexpected error responds 500 with a generic message, without the internal one", async (t) => {
+  const app = await startApp(t);
+
+  // The database starts to fail with the application already up.
+  const fail = () => {
+    throw new Error("internal detail: disk I/O error in table movies");
+  };
+  t.mock.method(DatabaseSync.prototype, "prepare", fail);
+  t.mock.method(StatementSync.prototype, "all", fail);
+
+  for (const url of RESOURCES) {
+    const response = await app.inject({ method: "GET", url });
+
+    assertErrorBody(response, 500, "Internal Server Error");
+    assert.equal(response.json().message, "An unexpected error occurred.");
+    assert.doesNotMatch(response.body, /internal detail|disk|movies/);
   }
 });

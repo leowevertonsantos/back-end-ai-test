@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rejectedRows, startApp } from "./support/app.ts";
+import { movies, rejectedRows, startApp } from "./support/app.ts";
 
 test("a row whose year is not a positive integer becomes a Rejected row", async (t) => {
   const app = await startApp(
@@ -319,5 +319,104 @@ test("a quoted field may contain the separator, and quotes inside a field are pl
 
   assert.deepEqual(await rejectedRows(app), [
     { line: 4, reason: "invalid_year", content: "19x2;Movie C;Studio C;Producer C;" },
+  ]);
+});
+
+test("a year too large to be an exact integer becomes a Rejected row and does not break GET /movies", async (t) => {
+  const app = await startApp(
+    t,
+    [
+      "year;title;studios;producers;winner",
+      "1980;Movie A;Studio A;Producer A;yes",
+      "19801980198019801;Movie B;Studio B;Producer B;",
+      "9007199254740992;Movie C;Studio C;Producer C;",
+      "9007199254740991;Movie D;Studio D;Producer D;",
+    ].join("\n"),
+  );
+
+  assert.deepEqual(await rejectedRows(app), [
+    { line: 3, reason: "invalid_year", content: "19801980198019801;Movie B;Studio B;Producer B;" },
+    { line: 4, reason: "invalid_year", content: "9007199254740992;Movie C;Studio C;Producer C;" },
+  ]);
+  assert.deepEqual(await movies(app), [
+    {
+      year: 1980,
+      title: "Movie A",
+      studios: ["Studio A"],
+      producers: ["Producer A"],
+      winner: true,
+    },
+    {
+      year: 9007199254740991,
+      title: "Movie D",
+      studios: ["Studio D"],
+      producers: ["Producer D"],
+      winner: false,
+    },
+  ]);
+});
+
+test("a year that is zero, negative, fractional or not made of digits only becomes a Rejected row and does not break GET /movies", async (t) => {
+  const app = await startApp(
+    t,
+    [
+      "year;title;studios;producers;winner",
+      "0;Movie A;Studio A;Producer A;yes",
+      "-1980;Movie B;Studio B;Producer B;yes",
+      "1980.5;Movie C;Studio C;Producer C;",
+      "0000;Movie D;Studio D;Producer D;",
+      "1980;Movie E;Studio E;Producer E;yes",
+      "1e3;Movie F;Studio F;Producer F;",
+      "0x7BC;Movie G;Studio G;Producer G;",
+      "+1980;Movie H;Studio H;Producer H;",
+    ].join("\n"),
+  );
+
+  assert.deepEqual(await rejectedRows(app), [
+    { line: 2, reason: "invalid_year", content: "0;Movie A;Studio A;Producer A;yes" },
+    { line: 3, reason: "invalid_year", content: "-1980;Movie B;Studio B;Producer B;yes" },
+    { line: 4, reason: "invalid_year", content: "1980.5;Movie C;Studio C;Producer C;" },
+    { line: 5, reason: "invalid_year", content: "0000;Movie D;Studio D;Producer D;" },
+    { line: 7, reason: "invalid_year", content: "1e3;Movie F;Studio F;Producer F;" },
+    { line: 8, reason: "invalid_year", content: "0x7BC;Movie G;Studio G;Producer G;" },
+    { line: 9, reason: "invalid_year", content: "+1980;Movie H;Studio H;Producer H;" },
+  ]);
+  assert.deepEqual(await movies(app), [
+    {
+      year: 1980,
+      title: "Movie E",
+      studios: ["Studio E"],
+      producers: ["Producer E"],
+      winner: true,
+    },
+  ]);
+});
+
+test("an extra field with only spaces is ignored and the row is imported", async (t) => {
+  const app = await startApp(
+    t,
+    [
+      "year;title;studios;producers;winner",
+      "1980;Movie A;Studio A;Producer A;yes;   ",
+      "1981;Movie B;Studio B;Producer B;; ;\t;  ",
+    ].join("\n"),
+  );
+
+  assert.deepEqual(await rejectedRows(app), []);
+  assert.deepEqual(await movies(app), [
+    {
+      year: 1980,
+      title: "Movie A",
+      studios: ["Studio A"],
+      producers: ["Producer A"],
+      winner: true,
+    },
+    {
+      year: 1981,
+      title: "Movie B",
+      studios: ["Studio B"],
+      producers: ["Producer B"],
+      winner: false,
+    },
   ]);
 });

@@ -4,7 +4,7 @@ import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import { getAwardIntervals } from "./application/get-award-intervals.ts";
 import { importMovies } from "./application/import-movies.ts";
 import { registerAwardIntervalsRoute } from "./http/award-intervals-route.ts";
-import { registerErrorHandlers } from "./http/error-handlers.ts";
+import { handleError, registerErrorHandlers } from "./http/error-handlers.ts";
 import { registerMoviesRoute } from "./http/movies-route.ts";
 import { registerOpenApi } from "./http/openapi.ts";
 import { registerRejectedRowsRoute } from "./http/rejected-rows-route.ts";
@@ -31,7 +31,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const imported = importMovies(reader, repository);
 
-  const app = fastify({ logger: options.logger });
+  const app = fastify({ logger: options.logger, frameworkErrors: handleError });
 
   for (const warning of imported.warnings) {
     app.log.warn(warning);

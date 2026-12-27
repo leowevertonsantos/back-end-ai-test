@@ -48,12 +48,16 @@ export function applyRowRules(rows: readonly SourceRow[]): RowRulesResult {
   return { acceptedRows, rejectedRows };
 }
 
-/** A year is made of digits only and is greater than zero. */
+/**
+ * A year is made of digits only, is greater than zero and is a safe integer:
+ * beyond that limit a number no longer holds the exact value written in the
+ * file, and the database cannot give it back.
+ */
 function parseYear(field: string): number | undefined {
   const text = field.trim();
   if (!/^\d+$/.test(text)) return undefined;
   const year = Number(text);
-  return year > 0 ? year : undefined;
+  return year > 0 && Number.isSafeInteger(year) ? year : undefined;
 }
 
 /**

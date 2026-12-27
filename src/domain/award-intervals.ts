@@ -28,23 +28,28 @@ export type AwardIntervals = {
  */
 export function calculateAwardIntervals(wins: readonly Win[]): AwardIntervals {
   const intervals: AwardInterval[] = [];
+  // Found in the same pass, and not with Math.min(...values): spreading one
+  // argument per interval overflows the call stack with a large file.
+  let shortest = Number.POSITIVE_INFINITY;
+  let longest = Number.NEGATIVE_INFINITY;
 
   wins.forEach((following, index) => {
     const previous = wins[index - 1];
     if (previous?.producer !== following.producer) return;
 
+    const interval = following.year - previous.year;
+    if (interval < shortest) shortest = interval;
+    if (interval > longest) longest = interval;
+
     intervals.push({
       producer: following.producer,
-      interval: following.year - previous.year,
+      interval,
       previousWin: previous.year,
       followingWin: following.year,
     });
   });
 
   intervals.sort(byPreviousWinThenProducer);
-
-  const shortest = Math.min(...intervals.map(({ interval }) => interval));
-  const longest = Math.max(...intervals.map(({ interval }) => interval));
 
   return {
     min: intervals.filter(({ interval }) => interval === shortest),

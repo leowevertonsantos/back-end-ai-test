@@ -180,7 +180,7 @@ A regra de dependência é verificada pelo lint: o Biome reprova, por pasta, o i
 
 Todos os campos têm os espaços das pontas removidos antes de qualquer verificação.
 
-- **Ano**: só dígitos, valor maior que zero.
+- **Ano**: só dígitos, valor maior que zero e no máximo `Number.MAX_SAFE_INTEGER` (9007199254740991), verificado com `Number.isSafeInteger`. Acima desse limite o número deixa de guardar o valor exato escrito no arquivo, e o `node:sqlite` lança erro ao ler o inteiro de volta, o que fazia `GET /movies` responder 500 (ADR-0001).
 - **Título**: não vazio. É comparado de forma exata, sem alterar maiúsculas nem espaços internos.
 - **Produtores**: o campo é separado por vírgula e pela palavra `and` (ADR-0003).
   - O `and` separa sem diferenciar maiúsculas: `and`, `And` e `AND` valem igual.
@@ -198,7 +198,7 @@ Uma linha vira **Linha rejeitada** pelo primeiro motivo que se aplicar, nesta or
 | --- | --- |
 | `malformed_row` | o leitor de CSV não consegue interpretar o registro |
 | `column_mismatch` | a linha não tem campos suficientes para alcançar todas as colunas obrigatórias, ou tem algum campo extra com conteúdo |
-| `invalid_year` | o ano não é um inteiro positivo |
+| `invalid_year` | o ano não é um inteiro positivo, ou passa de `Number.MAX_SAFE_INTEGER` |
 | `empty_title` | o título está vazio |
 | `no_producers` | não sobra nenhum **Produtor** após a separação |
 | `duplicate_movie` | a linha repete um **Filme** e foi preterida (regra abaixo) |
@@ -304,6 +304,7 @@ Todos os erros têm o mesmo corpo, com exatamente três propriedades: `statusCod
 
 - `statusCode` repete o status HTTP, `error` é o nome padrão desse status e `message` explica o problema.
 - O formato não é o que o Fastify devolve por conta própria: nos erros de validação ele acrescenta a propriedade `code` (`FST_ERR_VALIDATION`). Por isso a aplicação registra um tratador de erros próprio, e um tratador de rota não encontrada, que montam o corpo com as três propriedades e nenhuma outra.
+- A URL malformada (por exemplo `/%` ou `/movies%zz`) responde 400 com o mesmo corpo. O Fastify levanta esse erro antes do roteamento e não o entrega ao tratador de erros: ele responde por conta própria, com a propriedade `code` (`FST_ERR_BAD_URL`). Por isso o mesmo tratador é passado também na opção `frameworkErrors`, ao criar a aplicação.
 - Um erro inesperado responde 500 com o mesmo corpo e uma mensagem genérica. O detalhe do erro vai para o log e não para a resposta; o tratador padrão do Fastify devolveria a mensagem interna.
 
 **OpenAPI**: o documento é gerado a partir dos esquemas das rotas e servido em `/openapi.json`, com uma página navegável em `/docs`.
@@ -372,6 +373,10 @@ Com cenários, para os **Intervalos de prêmios**:
 Com cenários, para a **Importação**:
 
 - cada motivo de rejeição produz uma **Linha rejeitada** com o número da linha, o conteúdo original e o motivo certos, e as demais linhas são importadas;
+- ano acima de `Number.MAX_SAFE_INTEGER` (19801980198019801 e 9007199254740992) vira **Linha rejeitada** com `invalid_year`, o ano 9007199254740991 é aceito e `GET /movies` responde 200;
+- ano `0`, `0000`, `-1980`, `1980.5`, `1e3`, `0x7BC` e `+1980` vira **Linha rejeitada** com `invalid_year`, e `GET /movies` responde 200;
+- campo extra só com espaços ou tabulação não rejeita a linha;
+- 150 mil **Intervalos de prêmios** de um mesmo **Produtor** são respondidos com 200: o menor e o maior valor são achados em laço, porque `Math.min(...valores)` estoura a pilha de chamadas nessa quantidade;
 - repetidos (linhas iguais exceto no `winner`): a linha que marca **Vencedor** vale, venha antes ou depois; com mais de uma marcando, vale a primeira das que marcam; com nenhuma, a primeira do arquivo; a preterida aparece em `GET /rejected-rows`;
 - mesmo ano e título com **Estúdios** ou **Produtores** diferentes: os dois **Filmes** são importados e `GET /rejected-rows` vem vazio;
 - linhas que só diferem por espaços ou pela forma de separar os **Produtores** ("A and B" e "A, B") são o mesmo **Filme**;
@@ -398,7 +403,9 @@ Para as convenções HTTP:
 - filtro inválido em `/movies` (`year=abc`, `winner=talvez`) responde 400;
 - rota inexistente responde 404;
 - POST em cada um dos três recursos responde 405 com o cabeçalho `Allow` valendo `GET, HEAD`;
-- nos três casos (400, 404 e 405) o corpo tem exatamente as propriedades `statusCode`, `error` e `message`, sem `code` nem qualquer outra, e `statusCode` é igual ao status HTTP;
+- URL malformada (`/%`, `/movies%`, `/movies/%E0%A4%A` e POST em `/movies%zz`) responde 400;
+- erro inesperado responde 500 com a mensagem genérica, sem a mensagem interna. Para provocá-lo, o teste monta a aplicação pela fábrica e depois faz o `node:sqlite` falhar, substituindo `prepare` e `all` pelo simulador do `node:test`. É o único teste com simulação, e ela fica na fronteira do sistema (o banco), não em código do projeto;
+- nos casos de erro (400, 404, 405 e 500) o corpo tem exatamente as propriedades `statusCode`, `error` e `message`, sem `code` nem qualquer outra, e `statusCode` é igual ao status HTTP;
 - as respostas têm `Content-Type` JSON;
 - `/openapi.json` descreve os três recursos.
 
@@ -430,6 +437,7 @@ O levantamento (26 perguntas, registrado em `docs/interacoes-chats/`) definiu as
 - o ponto de teste único, na fábrica da aplicação, com requisições HTTP simuladas;
 - `yes` vale sem diferenciar maiúsculas e com espaços nas pontas, com teste para `Yes` e ` YES ` (ADR-0001);
 - um **Produtor** repetido no crédito do mesmo **Filme** conta uma vez;
+- o ano que não passa em `Number.isSafeInteger` é rejeitado com `invalid_year` (ADR-0001, decidido na revisão da etapa 4, depois que uma linha com o ano 19801980198019801 fez `GET /movies` responder 500);
 - só é repetição a linha igual a outra em tudo exceto no `winner`; mesmo ano e título com créditos diferentes são **Filmes** diferentes, e entre as repetidas vale a primeira que marca **Vencedor** (ADR-0002, decidido na implementação da etapa 2);
 - campos extras vazios são ignorados, com rejeição por `column_mismatch` só quando algum campo extra tem conteúdo, e com teste do arquivo com `;` sobrando em todas as linhas (ADR-0001);
 - quebras de linha LF, CRLF e mistas são aceitas com `record_delimiter` explícito, com testes de BOM, CRLF, mistura e linhas em branco no meio e no fim;
@@ -512,6 +520,7 @@ Conferido na versão 5.12.10, sem tratador de erros próprio.
 - Rota inexistente responde 404 com `message`, `error` e `statusCode`, sem `code`.
 - Verbo não suportado em rota existente responde 404, e não 405.
 - Um erro lançado dentro da rota responde 500 com a mensagem interna do erro em `message`.
+- Uma URL malformada responde 400 com `error`, `code` (`FST_ERR_BAD_URL`), `message` e `statusCode`, e não passa pelo tratador registrado com `setErrorHandler`; só a opção `frameworkErrors` alcança esse erro.
 
 ### Comportamento do Biome conferido por script
 

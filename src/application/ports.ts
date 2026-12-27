@@ -23,8 +23,16 @@ export type ImportedData = {
   readonly rejectedRows: readonly RejectedRow[];
 };
 
+/** Each filter narrows the list; without filters, every Movie is listed. */
+export type MovieFilters = {
+  readonly year?: number;
+  readonly winner?: boolean;
+};
+
 export type MovieRepository = {
   saveImport(data: ImportedData): void;
+  /** Movies ordered by year, then by title, then by their order in the file. */
+  listMovies(filters: MovieFilters): Movie[];
   /** One Win per Producer credited in each winner, ordered by Producer and year. */
   listWins(): Win[];
   /** Rejected rows ordered by line. */

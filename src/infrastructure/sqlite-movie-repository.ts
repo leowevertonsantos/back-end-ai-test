@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { MovieRepository } from "../application/ports.ts";
 import type { Win } from "../domain/award-intervals.ts";
+import type { Movie } from "../domain/movie.ts";
 import type { RejectedRow, RejectionReason } from "../domain/rejected-row.ts";
 
 const SCHEMA = `
@@ -79,6 +80,34 @@ export function createSqliteMovieRepository(database: DatabaseSync): MovieReposi
         database.exec("ROLLBACK");
         throw error;
       }
+    },
+
+    listMovies(filters) {
+      return database
+        .prepare(
+          `SELECT movies.year, movies.title, movies.studios, movies.winner,
+                  json_group_array(producers.name ORDER BY movie_producers.position) AS producers
+             FROM movies
+             JOIN movie_producers ON movie_producers.movie_id = movies.id
+             JOIN producers ON producers.id = movie_producers.producer_id
+            WHERE (:year IS NULL OR movies.year = :year)
+              AND (:winner IS NULL OR movies.winner = :winner)
+            GROUP BY movies.id
+            ORDER BY movies.year, movies.title, movies.id`,
+        )
+        .all({
+          year: filters.year ?? null,
+          winner: filters.winner === undefined ? null : Number(filters.winner),
+        })
+        .map(
+          (row): Movie => ({
+            year: Number(row.year),
+            title: String(row.title),
+            studios: JSON.parse(String(row.studios)),
+            producers: JSON.parse(String(row.producers)),
+            winner: row.winner === 1,
+          }),
+        );
     },
 
     listWins() {

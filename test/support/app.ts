@@ -39,3 +39,10 @@ export async function awardIntervals(app: FastifyInstance) {
   assert.equal(response.statusCode, 200);
   return response.json();
 }
+
+/** The Movies as a client sees them in `GET /movies`, with an optional query string. */
+export async function movies(app: FastifyInstance, query = "") {
+  const response = await app.inject({ method: "GET", url: `/movies${query}` });
+  assert.equal(response.statusCode, 200);
+  return response.json();
+}

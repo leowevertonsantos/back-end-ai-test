@@ -4,6 +4,9 @@ import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import { getAwardIntervals } from "./application/get-award-intervals.ts";
 import { importMovies } from "./application/import-movies.ts";
 import { registerAwardIntervalsRoute } from "./http/award-intervals-route.ts";
+import { registerErrorHandlers } from "./http/error-handlers.ts";
+import { registerMoviesRoute } from "./http/movies-route.ts";
+import { registerOpenApi } from "./http/openapi.ts";
 import { registerRejectedRowsRoute } from "./http/rejected-rows-route.ts";
 import { createCsvFileReader } from "./infrastructure/csv-file-reader.ts";
 import { createSqliteMovieRepository } from "./infrastructure/sqlite-movie-repository.ts";
@@ -41,7 +44,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     "Import finished",
   );
 
+  registerErrorHandlers(app);
+  await registerOpenApi(app);
   registerAwardIntervalsRoute(app, () => getAwardIntervals(repository));
+  registerMoviesRoute(app, repository);
   registerRejectedRowsRoute(app, repository);
 
   await app.ready();

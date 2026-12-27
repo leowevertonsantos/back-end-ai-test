@@ -1,0 +1,2394 @@
+
+❯ /to-spec @docs/ @GLOSSARY.md
+  ⎿  Listed directory docs/
+  ⎿  Read GLOSSARY.md (46 lines)
+
+⏺ Vou explorar o repositório para entender o estado atual antes de redigir a
+  spec.
+
+  Searched for 2 patterns, read 2 files, listed 1 directory, ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+⏺ O repositório ainda está sem código, mas o resultado recalculado do arquivo
+  oficial confere com as regras decididas. Antes de escrever a spec, preciso que
+  você confirme onde os testes vão exercitar o sistema. · summary
+
+⏺ Answered Claude's questions:
+  ⎿  · Em que ponto os testes de integração exercitam a API? Proponho um único
+     ponto: uma função que monta a aplicação a partir do caminho de um CSV (faz
+     a Importação num banco em memória novo e devolve o servidor), com os testes
+     fazendo requisições HTTP simuladas contra ela, sem abrir porta. Isso deixa
+     de fora só o arquivo de entrada que lê MOVIES_CSV_PATH e PORT e abre a
+     porta. Esse desenho serve? → Único ponto, HTTP simulado (Recomendado)
+
+⏺ Write(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Wrote 373 lines to .scratch/api-golden-raspberry/spec.md
+      1 # API do Golden Raspberry Awards — Pior Filme
+      2
+      3 Status: ready-for-agent
+      4
+      5 Esta spec descreve a API inteira pedida na avaliação de back-end.
+         O repositório ainda não tem código: tem o enunciado em PDF, o ar
+        quivo CSV oficial, o `GLOSSARY.md` e quatro ADRs em `docs/adr/`.
+        Os termos em negrito são os do glossário e devem ser usados com o
+         mesmo sentido no código (em inglês) e na documentação (em portug
+        uês).
+     … +368 lines (ctrl+o to expand)
+
+⏺ Escrito para: o agente que vai implementar a API, sem o contexto desta
+  conversa.
+
+  A spec está publicada em .scratch/api-golden-raspberry/spec.md, com Status:
+  ready-for-agent. Ela cobre a API inteira: os três recursos de leitura, as
+  regras da Importação, o esquema do banco, o contrato HTTP e a entrega (README,
+  OpenAPI, CI e registro de IA).
+
+  O ponto de teste ficou como você confirmou: uma única fábrica da aplicação,
+  com requisições HTTP simuladas. O arquivo de entrada que lê MOVIES_CSV_PATH e
+  PORT fica sem teste automatizado.
+
+  Recalculei por script o resultado do arquivo oficial e ele entra na spec como
+  expectativa de teste: min Joel Silver (1990 → 1991), max Matthew Vaughn (2002
+  → 2015), 206 Filmes, 42 Vencedores e nenhuma Linha rejeitada.
+
+  Completei por conta própria algumas lacunas que o levantamento não cobriu.
+  Estão listadas em "Further Notes"; três mudam o comportamento e merecem sua
+  atenção:
+
+  - yes sem diferenciar maiúsculas: Yes e YES também marcam Vencedor. O ADR-0001
+    fala só em yes, então isto é uma interpretação minha.
+  - Linha com campos a mais é rejeitada: o ADR-0001 só fala em colunas faltando.
+    Um ponto e vírgula a mais desloca os campos e faria um Estúdio ser lido
+    como Produtor.
+  - Produtor repetido no crédito do mesmo Filme conta uma vez: sem isso, a
+    repetição criaria um intervalo 0 falso.
+
+  As demais são de formato: códigos de motivo das Linhas rejeitadas, formato de
+  GET /movies, corpo de erro único, caminhos /openapi.json e /docs, e Biome para
+  lint (que ficou sem resposta no levantamento).
+
+  Deixei fora do escopo a criação do repositório público no GitHub: o gh não
+  está instalado e a conta é sua, então é um passo manual depois da
+  implementação.
+
+❯ <ide_opened_file>The user opened the file /Users/leoweverton/Downloads/back-e
+  nd-ai-test/.scratch/api-golden-raspberry/spec.md in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ Aceito yes sem diferenciar maiúsculas e com espaços em volta, atualize o
+  ADR-0001. Aceito contar uma vez o produtor repetido no mesmo filme.
+
+⏺ Update(docs/adr/0001-linha-invalida-e-pulada-e-registrada.md)
+  ⎿  Added 1 line, removed 1 line
+      2 
+      3  O enunciado não diz se uma linha com erro deve interromper a imp
+         ortação. Decidimos que a importação pula a linha, continua com a
+         s demais e guarda uma linha rejeitada (número da linha, conteúdo
+          original e motivo) no log e no banco, legível em `GET /rejected
+         -rows`. Preferimos manter a aplicação no ar com os dados válidos
+          a recusar um arquivo inteiro por causa de uma linha.
+      4 
+      5 -Uma linha é inválida quando o ano não é um inteiro positivo, o t
+        -ítulo está vazio, não sobra nenhum produtor após a separação ou 
+        -faltam colunas. Estúdio vazio é aceito, e qualquer `winner` dife
+        -rente de `yes` é lido como não vencedor.                        
+      5 +Uma linha é inválida quando o ano não é um inteiro positivo, o t
+        +ítulo está vazio, não sobra nenhum produtor após a separação ou 
+        +faltam colunas. Estúdio vazio é aceito. `winner` marca vencedor 
+        +quando vale `yes`, sem diferenciar maiúsculas e ignorando espaço
+        +s em volta (`Yes`, `YES` e ` yes ` também valem); qualquer outro
+        + valor, campo vazio ou coluna ausente é lido como não vencedor. 
+      6 
+      7  Falha no arquivo inteiro é outro caso: arquivo ausente, ilegível
+          ou sem uma coluna obrigatória no cabeçalho impede a aplicação d
+         e iniciar, porque não há linha a pular.
+      8 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      143  - **Título**: não vazio. É comparado de forma exata, sem alter
+           ar maiúsculas nem espaços internos.
+      144  - **Produtores**: o campo é separado por vírgula e pela palavr
+           a `and` cercada de espaços; cada pedaço tem os espaços das pon
+           tas removidos e os espaços repetidos reduzidos a um; pedaços v
+           azios são descartados (é o que resolve ", and "). Não há lista
+            de exceções (ADR-0003). Um nome repetido no mesmo campo conta
+            uma vez, na primeira posição em que aparece. Depois disso pre
+           cisa sobrar ao menos um **Produtor**.
+      145  - **Estúdios**: separados só por vírgula, com espaços das pont
+           as removidos e pedaços vazios descartados. Campo vazio ou colu
+           na ausente resulta em lista vazia.
+      146 -- **Vencedor**: `yes` (ignorando maiúsculas) marca **Vencedor*
+          -*. Qualquer outro valor, campo vazio ou coluna ausente signifi
+          -ca não **Vencedor**.                                          
+      146 +- **Vencedor**: `yes`, sem diferenciar maiúsculas e ignorando 
+          +espaços em volta, marca **Vencedor** (ADR-0001). Qualquer outr
+          +o valor, campo vazio ou coluna ausente significa não **Vencedo
+          +r**.                                                          
+      147 
+      148  Uma linha vira **Linha rejeitada** pelo primeiro motivo que se
+            aplicar, nesta ordem:
+      149 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines, removed 2 lines
+      340 
+      341  O levantamento (26 perguntas, registrado em `docs/interacoes-c
+           hats/`) definiu as regras de domínio, a stack e os recursos. O
+           s pontos abaixo completam lacunas que ele não cobriu. Qualquer
+            um pode ser revisto sem afetar os demais.
+      342 
+      343 -- **`yes` sem diferenciar maiúsculas.** O ADR-0001 diz que qua
+          -lquer `winner` diferente de `yes` é não **Vencedor**, sem fala
+          -r de maiúsculas. Esta spec lê `Yes` e `YES` como **Vencedor**,
+          - porque não há outra leitura plausível para esses valores. Se 
+          -a intenção era a comparação literal, basta remover essa tolerâ
+          -ncia.                                                         
+      343 +Duas lacunas já foram confirmadas pelo desenvolvedor e deixara
+          +m de ser pendência: `yes` vale sem diferenciar maiúsculas e co
+          +m espaços em volta (registrado no ADR-0001), e um **Produtor**
+          + repetido no crédito do mesmo **Filme** conta uma vez.        
+      344 +                                                              
+      345  - **Linha com mais campos do que o cabeçalho é rejeitada.** O
+           ADR-0001 só fala em colunas faltando. Um ponto e vírgula a mai
+           s, fora de aspas, desloca os campos e faria um **Estúdio** ser
+            lido como **Produtor**; rejeitar a linha evita importar dados
+            trocados.
+      345 -- **Produtor repetido no crédito do mesmo Filme conta uma vez.
+          -** Segue o raciocínio do ADR-0002: sem isso, a repetição criar
+          -ia um intervalo 0 falso.                                      
+      346  - **Códigos de motivo** das **Linhas rejeitadas** e a ordem em
+            que são verificados.
+      347  - **Formato de `GET /movies`**: lista simples, sem envelope e
+           sem identificador, ordenada por ano e título.
+      348  - **Formato único do corpo de erro**, o mesmo que o Fastify já
+            produz.
+
+⏺ As duas decisões estão registradas.
+
+  - ADR-0001: 0001-linha-invalida-e-pulada-e-registrada.md
+    (docs/adr/0001-linha-invalida-e-pulada-e-registrada.md) agora diz que winner
+    marca Vencedor quando vale yes, sem diferenciar maiúsculas e ignorando
+    espaços em volta. Qualquer outro valor, campo vazio ou coluna ausente
+    continua sendo não Vencedor.
+  - Spec: spec.md (.scratch/api-golden-raspberry/spec.md) cita o ADR-0001 na
+    regra de Vencedor, e os dois pontos saíram da lista de decisões pendentes em
+    "Further Notes", marcados como confirmados por você.
+
+  A regra do Produtor repetido no mesmo Filme está escrita só na spec; não mexi
+  em nenhum ADR por causa dela, já que você pediu a atualização apenas do
+  ADR-0001.
+
+  Continua na lista de pendências a terceira decisão que mudava comportamento,
+  sobre a qual você não se pronunciou: rejeitar a linha que tem mais campos do
+  que o cabeçalho. A spec segue com essa regra até você dizer o contrário.
+
+❯ Campos a mais: ignore os campos extras vazios no fim da linha. Rejeite com
+  column_mismatch só se algum campo extra tiver conteúdo. Teste: arquivo com
+  ";" sobrando em todas as linhas.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      78  42. Como operador, quero uma mensagem clara e código de saída d
+          iferente de zero nessa falha, para identificar a causa de imedi
+          ato.
+      79  43. Como operador, quero ver no log um resumo da **Importação**
+           (quantos **Filmes** importados e quantas **Linhas rejeitadas**
+          ), para confirmar que o arquivo certo foi lido.
+      80  44. Como avaliador, quero que a aplicação suba com um arquivo q
+          ue só tem o cabeçalho, para que a ausência de dados seja tratad
+          a como um conjunto de dados válido.
+      81 +45. Como avaliador, quero que um ponto e vírgula sobrando no fi
+         +m das linhas não descarte nenhuma delas, para que um arquivo ex
+         +portado com separador final seja importado por inteiro.        
+      82 
+      83  ### Convenções HTTP
+      84 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      131  - Separador `;`, codificação UTF-8 (marca BOM tolerada), quebr
+           as de linha LF ou CRLF, campos entre aspas aceitos.
+      132  - A primeira linha é o cabeçalho. As colunas são localizadas p
+           elo nome, sem depender da ordem; a comparação dos nomes ignora
+            maiúsculas e espaços nas pontas.
+      133  - Colunas obrigatórias: `year`, `title` e `producers`. `studio
+           s` e `winner` são opcionais.
+      134 +- Uma coluna do cabeçalho com nome vazio não é uma coluna: é o
+          + que acontece quando o cabeçalho termina com um ponto e vírgul
+          +a sobrando. Os campos que caem nela são campos extras (regra a
+          +baixo).                                                       
+      135  - Falha de arquivo, que impede a aplicação de subir (ADR-0001)
+           : arquivo inexistente, ilegível, vazio ou com cabeçalho sem al
+           guma coluna obrigatória.
+      136  - Arquivo só com cabeçalho é válido: a aplicação sobe com zero
+            **Filmes**.
+      137  - Linhas em branco são ignoradas e não viram **Linha rejeitada
+           **.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      152  | Motivo (`reason`) | Quando |
+      153  | --- | --- |
+      154  | `malformed_row` | o leitor de CSV não consegue interpretar o
+            registro |
+      155 -| `column_mismatch` | a linha não tem campos suficientes para 
+          -alcançar todas as colunas obrigatórias, ou tem mais campos do 
+          -que o cabeçalho |                                             
+      155 +| `column_mismatch` | a linha não tem campos suficientes para 
+          +alcançar todas as colunas obrigatórias, ou tem algum campo ext
+          +ra com conteúdo |                                             
+      156  | `invalid_year` | o ano não é um inteiro positivo |
+      157  | `empty_title` | o título está vazio |
+      158  | `no_producers` | não sobra nenhum **Produtor** após a separa
+           ção |
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines
+      160 
+      161  Uma linha com menos campos do que o cabeçalho é aceita quando
+           só faltam colunas opcionais no fim (por exemplo, sem o campo `
+           winner`).
+      162 
+      163 +Campo extra é todo campo que não corresponde a uma coluna com 
+          +nome no cabeçalho: os que passam do fim do cabeçalho e os que 
+          +caem em uma coluna de nome vazio. Campos extras vazios (ou só 
+          +com espaços) são ignorados, e a linha é importada normalmente;
+          + é o caso do ponto e vírgula sobrando no fim da linha. Basta u
+          +m campo extra com conteúdo para a linha ser rejeitada com `col
+          +umn_mismatch`, porque nesse caso os campos podem estar desloca
+          +dos e um **Estúdio** seria lido como **Produtor** (ADR-0001). 
+      164 +                                                              
+      165  ### Filmes repetidos (ADR-0002)
+      166 
+      167  - Um **Filme** é identificado por ano + título exatos. Só uma
+           linha por **Filme** é importada.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines
+      309  - campo entre aspas contendo ponto e vírgula;
+      310  - arquivo sem a coluna `winner`, linha sem o campo `winner` e
+           **Filme** sem **Estúdio**;
+      311  - colunas em outra ordem no cabeçalho;
+      312 +- arquivo com um ponto e vírgula sobrando no fim de todas as l
+          +inhas, em duas variantes (com e sem a sobra também no cabeçalh
+          +o): todos os **Filmes** são importados, o resultado dos interv
+          +alos é o mesmo do arquivo sem a sobra e `GET /rejected-rows` v
+          +em vazio;                                                     
+      313 +- linha com um campo extra com conteúdo vira **Linha rejeitada
+          +** com `column_mismatch`, e as demais são importadas;         
+      314  - linhas em branco não viram **Linha rejeitada**;
+      315  - arquivo só com cabeçalho: a aplicação sobe e as listas vêm v
+           azias;
+      316  - arquivo inexistente e cabeçalho sem coluna obrigatória: a fá
+           brica rejeita.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines, removed 2 lines
+      346 
+      347  O levantamento (26 perguntas, registrado em `docs/interacoes-c
+           hats/`) definiu as regras de domínio, a stack e os recursos. O
+           s pontos abaixo completam lacunas que ele não cobriu. Qualquer
+            um pode ser revisto sem afetar os demais.
+      348 
+      349 -Duas lacunas já foram confirmadas pelo desenvolvedor e deixara
+          -m de ser pendência: `yes` vale sem diferenciar maiúsculas e co
+          -m espaços em volta (registrado no ADR-0001), e um **Produtor**
+          - repetido no crédito do mesmo **Filme** conta uma vez.        
+      349 +Três lacunas já foram decididas pelo desenvolvedor e deixaram 
+          +de ser pendência: `yes` vale sem diferenciar maiúsculas e com 
+          +espaços em volta (ADR-0001); um **Produtor** repetido no crédi
+          +to do mesmo **Filme** conta uma vez; e campos extras vazios sã
+          +o ignorados, com rejeição só quando algum campo extra tem cont
+          +eúdo (ADR-0001).                                              
+      350 
+      351 -- **Linha com mais campos do que o cabeçalho é rejeitada.** O 
+          -ADR-0001 só fala em colunas faltando. Um ponto e vírgula a mai
+          -s, fora de aspas, desloca os campos e faria um **Estúdio** ser
+          - lido como **Produtor**; rejeitar a linha evita importar dados
+          - trocados.                                                    
+      351 +- **Cabeçalho com coluna de nome vazio.** O desenvolvedor pedi
+          +u o teste com ponto e vírgula sobrando em todas as linhas, o q
+          +ue inclui o cabeçalho. Esta spec trata a coluna sem nome como 
+          +inexistente e os campos sob ela como campos extras, para que a
+          + regra seja uma só.                                           
+      352  - **Códigos de motivo** das **Linhas rejeitadas** e a ordem em
+            que são verificados.
+      353  - **Formato de `GET /movies`**: lista simples, sem envelope e
+           sem identificador, ordenada por ano e título.
+      354  - **Formato único do corpo de erro**, o mesmo que o Fastify já
+            produz.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      374 
+      375  ### A confirmar na implementação
+      376 
+      377 -- O `csv-parse` oferece opções para devolver o texto original 
+          -e o número da linha de cada registro, para aceitar linhas com 
+          -quantidade de campos diferente da do cabeçalho e para tratar a
+          -spas no meio de um campo como texto. A combinação exata deve s
+          -er conferida na documentação da versão instalada.             
+      377 +- O `csv-parse` oferece opções para devolver o texto original 
+          +e o número da linha de cada registro, para aceitar linhas com 
+          +quantidade de campos diferente da do cabeçalho e para tratar a
+          +spas no meio de um campo como texto. A combinação exata deve s
+          +er conferida na documentação da versão instalada, inclusive co
+          +mo a biblioteca entrega os campos que passam do fim do cabeçal
+          +ho e os que caem em uma coluna de nome vazio.                 
+      378  - Uma aspa aberta e nunca fechada pode fazer o leitor consumir
+            o resto do arquivo como um registro só. O comportamento esper
+           ado é registrar `malformed_row` e manter os **Filmes** já lido
+           s; se a biblioteca não permitir isso, a decisão volta ao desen
+           volvedor.
+      379  - O `node:sqlite` pode emitir um aviso de recurso experimental
+            conforme a versão do Node. O aviso não deve ser suprimido de
+           forma global; se aparecer, o README o menciona.
+
+⏺ Update(docs/adr/0001-linha-invalida-e-pulada-e-registrada.md)
+  ⎿  Added 1 line, removed 1 line
+      2 
+      3  O enunciado não diz se uma linha com erro deve interromper a imp
+         ortação. Decidimos que a importação pula a linha, continua com a
+         s demais e guarda uma linha rejeitada (número da linha, conteúdo
+          original e motivo) no log e no banco, legível em `GET /rejected
+         -rows`. Preferimos manter a aplicação no ar com os dados válidos
+          a recusar um arquivo inteiro por causa de uma linha.
+      4 
+      5 -Uma linha é inválida quando o ano não é um inteiro positivo, o t
+        -ítulo está vazio, não sobra nenhum produtor após a separação ou 
+        -faltam colunas. Estúdio vazio é aceito. `winner` marca vencedor 
+        -quando vale `yes`, sem diferenciar maiúsculas e ignorando espaço
+        -s em volta (`Yes`, `YES` e ` yes ` também valem); qualquer outro
+        - valor, campo vazio ou coluna ausente é lido como não vencedor. 
+      5 +Uma linha é inválida quando o ano não é um inteiro positivo, o t
+        +ítulo está vazio, não sobra nenhum produtor após a separação, fa
+        +ltam colunas ou sobra algum campo com conteúdo além das colunas 
+        +do cabeçalho. Campos vazios sobrando no fim da linha são ignorad
+        +os, como no arquivo que traz um ponto e vírgula a mais em todas 
+        +as linhas; já um campo sobrando com conteúdo indica campos deslo
+        +cados, e a linha é rejeitada. Estúdio vazio é aceito. `winner` m
+        +arca vencedor quando vale `yes`, sem diferenciar maiúsculas e ig
+        +norando espaços em volta (`Yes`, `YES` e ` yes ` também valem); 
+        +qualquer outro valor, campo vazio ou coluna ausente é lido como 
+        +não vencedor.                                                   
+      6 
+      7  Falha no arquivo inteiro é outro caso: arquivo ausente, ilegível
+          ou sem uma coluna obrigatória no cabeçalho impede a aplicação d
+         e iniciar, porque não há linha a pular.
+      8 
+⏺ A regra dos campos a mais está na spec, com o teste que você pediu.
+
+  - Regra: campos extras vazios (ou só com espaços) são ignorados e a linha é
+    importada. Basta um campo extra com conteúdo para a linha ser rejeitada com
+    column_mismatch.
+  - Teste: arquivo com ; sobrando no fim de todas as linhas deve importar todos
+    os Filmes, dar o mesmo resultado de intervalos e deixar GET /rejected-rows
+    vazio. Há também um teste da linha com campo extra com conteúdo.
+  - História de usuário: entrou como número 45, e as seguintes foram renumeradas
+    (agora são 59).
+
+  Duas coisas que fiz além do que você pediu:
+
+  - Cabeçalho com ; sobrando: "todas as linhas" inclui o cabeçalho, que nesse
+    caso ganha uma coluna sem nome. A spec trata essa coluna como inexistente e
+    os campos sob ela como campos extras, seguindo a mesma regra. O teste cobre
+    as duas variantes, com e sem a sobra no cabeçalho. Está marcado em "Further
+    Notes" como interpretação minha.
+  - ADR-0001: atualizei também o ADR-0001
+    (docs/adr/0001-linha-invalida-e-pulada-e-registrada.md), porque ele lista o
+    que torna uma linha inválida e ficaria incompleto sem esta regra. Se
+    preferir o ADR como estava, é uma frase a reverter.
+
+  Das três decisões que mudavam comportamento, nenhuma está mais pendente. O que
+  resta em "Further Notes" são escolhas de formato (códigos de motivo, formato
+  de GET /movies, corpo de erro, caminhos do OpenAPI, Biome).
+
+❯ Quebras de linha: aceite LF, CRLF e a mistura dos dois no mesmo arquivo,
+  configurando record_delimiter explicitamente no csv-parse em vez da detecção
+  automática. Testes: BOM, CRLF, mistura e linhas em branco no meio e no fim. O
+  raw do csv-parse pode trazer quebras de linhas em branco anteriores, e
+  info.lines aponta o fim do registro: o conteúdo original e o número da linha
+  devem ser corrigidos para o que a spec define.
+
+  Ran 4 shell commands · 1 failed (ctrl+o to expand)
+
+⏺ Conferi no csv-parse 7.0.3 o que você descreveu (confirma nos dois pontos) e
+  agora estou gravando as regras de quebra de linha e a correção de linha e
+  conteúdo na spec.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      79  43. Como operador, quero ver no log um resumo da **Importação**
+           (quantos **Filmes** importados e quantas **Linhas rejeitadas**
+          ), para confirmar que o arquivo certo foi lido.
+      80  44. Como avaliador, quero que a aplicação suba com um arquivo q
+          ue só tem o cabeçalho, para que a ausência de dados seja tratad
+          a como um conjunto de dados válido.
+      81  45. Como avaliador, quero que um ponto e vírgula sobrando no fi
+          m das linhas não descarte nenhuma delas, para que um arquivo ex
+          portado com separador final seja importado por inteiro.
+      82 +46. Como avaliador, quero que arquivos com quebras de linha LF,
+         + CRLF ou as duas misturadas, com ou sem BOM, sejam lidos da mes
+         +ma forma, para que o sistema onde o arquivo foi editado não mud
+         +e o resultado.                                                 
+      83 
+      84  ### Convenções HTTP
+      85 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 3 lines, removed 1 line
+      129 
+      130  ### Leitura do arquivo
+      131 
+      132 -- Separador `;`, codificação UTF-8 (marca BOM tolerada), quebr
+          -as de linha LF ou CRLF, campos entre aspas aceitos.           
+      132 +- Separador `;`, codificação UTF-8 (marca BOM tolerada), campo
+          +s entre aspas aceitos.                                        
+      133 +- Quebras de linha: LF, CRLF e a mistura das duas no mesmo arq
+          +uivo. As duas são declaradas de forma explícita na opção `reco
+          +rd_delimiter` do `csv-parse`, em vez de deixar a biblioteca de
+          +tectar. A detecção automática adota a primeira quebra que enco
+          +ntra no arquivo e lê errado as demais: num arquivo misto, deix
+          +a um CR grudado no último campo ou junta duas linhas em um reg
+          +istro só. Um CR sozinho não é quebra de linha.                
+      134 +- Os registros são lidos como listas de campos, e a **Importaç
+          +ão** associa cada campo à coluna pelo cabeçalho. O modo em que
+          + a biblioteca devolve objetos por nome de coluna não serve, po
+          +rque ele descarta os campos que passam do fim do cabeçalho e a
+          + regra dos campos extras precisa vê-los.                      
+      135  - A primeira linha é o cabeçalho. As colunas são localizadas p
+           elo nome, sem depender da ordem; a comparação dos nomes ignora
+            maiúsculas e espaços nas pontas.
+      136  - Colunas obrigatórias: `year`, `title` e `producers`. `studio
+           s` e `winner` são opcionais.
+      137  - Uma coluna do cabeçalho com nome vazio não é uma coluna: é o
+            que acontece quando o cabeçalho termina com um ponto e vírgul
+           a sobrando. Os campos que caem nela são campos extras (regra a
+           baixo).
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      137  - Uma coluna do cabeçalho com nome vazio não é uma coluna: é o
+            que acontece quando o cabeçalho termina com um ponto e vírgul
+           a sobrando. Os campos que caem nela são campos extras (regra a
+           baixo).
+      138  - Falha de arquivo, que impede a aplicação de subir (ADR-0001)
+           : arquivo inexistente, ilegível, vazio ou com cabeçalho sem al
+           guma coluna obrigatória.
+      139  - Arquivo só com cabeçalho é válido: a aplicação sobe com zero
+            **Filmes**.
+      140 -- Linhas em branco são ignoradas e não viram **Linha rejeitada
+          -**.                                                           
+      140 +- Linhas em branco são ignoradas e não viram **Linha rejeitada
+          +**, estejam no meio ou no fim do arquivo. É linha em branco a 
+          +vazia e a que só tem espaços. Uma linha só com separadores (`;
+          +;;;`) não é linha em branco: passa pelas regras por linha e é 
+          +rejeitada.                                                    
+      141  - O arquivo é lido inteiro de uma vez. Os arquivos deste domín
+           io têm poucas centenas de linhas e a resolução de repetidos pr
+           ecisa de todas elas.
+      142 
+      143  ### Regras por linha
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 5 lines, removed 1 line
+      177 
+      178  - Cada **Linha rejeitada** guarda o número da linha no arquivo
+           , o conteúdo original e o motivo.
+      179  - O número é o da linha física, contando o cabeçalho como linh
+           a 1 e contando as linhas em branco. Para um registro que ocupa
+            várias linhas (campo entre aspas com quebra de linha), vale a
+            linha em que ele começa.
+      180 -- O conteúdo original é o texto do registro como está no arqui
+          -vo, sem a quebra de linha final.                              
+      180 +- O conteúdo original é o texto do registro como está no arqui
+          +vo, sem a quebra de linha final e sem nada das linhas em branc
+          +o que vêm antes dele. Quebras de linha dentro de um campo entr
+          +e aspas fazem parte do conteúdo e são mantidas.               
+      181 +- O `csv-parse` não entrega esses dois valores prontos, e a **
+          +Importação** corrige ambos antes de guardar a **Linha rejeitad
+          +a**:                                                          
+      182 +  - o texto bruto do registro (`raw`) pode começar com restos 
+          +das quebras das linhas em branco anteriores e terminar com a q
+          +uebra do próprio registro, inteira ou só o CR. A correção remo
+          +ve os CR e LF do início e do fim;                             
+      183 +  - o número informado (`info.lines`) é o da linha em que o re
+          +gistro termina. A linha em que ele começa é esse número menos 
+          +a quantidade de quebras de linha que sobram no texto já corrig
+          +ido. Para um registro de uma linha só, os dois coincidem.     
+      184 +- A mesma correção vale para o registro que a biblioteca não c
+          +onsegue interpretar e entrega pelo aviso de registro pulado.  
+      185  - Cada uma é escrita no log em nível de aviso, com linha e mot
+           ivo. Ao fim da **Importação**, o log traz um resumo com a quan
+           tidade de **Filmes** importados e de **Linhas rejeitadas**.
+      186 
+      187  ### Esquema do banco
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 4 lines, removed 1 line
+      318  - colunas em outra ordem no cabeçalho;
+      319  - arquivo com um ponto e vírgula sobrando no fim de todas as l
+           inhas, em duas variantes (com e sem a sobra também no cabeçalh
+           o): todos os **Filmes** são importados, o resultado dos interv
+           alos é o mesmo do arquivo sem a sobra e `GET /rejected-rows` v
+           em vazio;
+      320  - linha com um campo extra com conteúdo vira **Linha rejeitada
+           ** com `column_mismatch`, e as demais são importadas;
+      321 -- linhas em branco não viram **Linha rejeitada**;             
+      321 +- o mesmo conjunto de **Filmes** gravado em quatro formas dá a
+          + mesma resposta nos três recursos, com `GET /rejected-rows` va
+          +zio: com BOM, só com CRLF, com LF e CRLF misturados, e com lin
+          +has em branco no meio e no fim (vazias e só com espaços);     
+      322 +- nenhum valor devolvido pela API traz CR ou LF sobrando nessa
+          +s quatro formas, em especial o último campo da linha e o prime
+          +iro nome de coluna depois do BOM;                             
+      323 +- número da linha e conteúdo original corrigidos: num arquivo 
+          +com CRLF e linhas em branco antes de uma linha com problema, a
+          + **Linha rejeitada** traz o número da linha física e o conteúd
+          +o sem CR, sem LF e sem restos das linhas em branco;           
+      324 +- um registro com problema que ocupa duas linhas (campo entre 
+          +aspas com quebra de linha) traz o número da linha em que começ
+          +a e mantém a quebra interna no conteúdo;                      
+      325  - arquivo só com cabeçalho: a aplicação sobe e as listas vêm v
+           azias;
+      326  - arquivo inexistente e cabeçalho sem coluna obrigatória: a fá
+           brica rejeita.
+      327 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 3 lines, removed 1 line
+      356 
+      357  O levantamento (26 perguntas, registrado em `docs/interacoes-c
+           hats/`) definiu as regras de domínio, a stack e os recursos. O
+           s pontos abaixo completam lacunas que ele não cobriu. Qualquer
+            um pode ser revisto sem afetar os demais.
+      358 
+      359 -Três lacunas já foram decididas pelo desenvolvedor e deixaram 
+          -de ser pendência: `yes` vale sem diferenciar maiúsculas e com 
+          -espaços em volta (ADR-0001); um **Produtor** repetido no crédi
+          -to do mesmo **Filme** conta uma vez; e campos extras vazios sã
+          -o ignorados, com rejeição só quando algum campo extra tem cont
+          -eúdo (ADR-0001).                                              
+      359 +Quatro lacunas já foram decididas pelo desenvolvedor e deixara
+          +m de ser pendência: `yes` vale sem diferenciar maiúsculas e co
+          +m espaços em volta (ADR-0001); um **Produtor** repetido no cré
+          +dito do mesmo **Filme** conta uma vez; campos extras vazios sã
+          +o ignorados, com rejeição só quando algum campo extra tem cont
+          +eúdo (ADR-0001); e as quebras de linha LF, CRLF e mistas são a
+          +ceitas com `record_delimiter` explícito, com a correção do núm
+          +ero da linha e do conteúdo original.                          
+      360 
+      361 +- **Linha só com espaços é linha em branco.** O desenvolvedor 
+          +pediu linhas em branco ignoradas no meio e no fim. A opção do 
+          +`csv-parse` que pula linhas vazias não pula a que só tem espaç
+          +os, que viraria uma **Linha rejeitada** por `column_mismatch`;
+          + esta spec a trata como linha em branco.                      
+      362 +                                                              
+      363  - **Cabeçalho com coluna de nome vazio.** O desenvolvedor pedi
+           u o teste com ponto e vírgula sobrando em todas as linhas, o q
+           ue inclui o cabeçalho. Esta spec trata a coluna sem nome como
+           inexistente e os campos sob ela como campos extras, para que a
+            regra seja uma só.
+      364  - **Códigos de motivo** das **Linhas rejeitadas** e a ordem em
+            que são verificados.
+      365  - **Formato de `GET /movies`**: lista simples, sem envelope e
+           sem identificador, ordenada por ano e título.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 13 lines, removed 2 lines
+      384  - Quatro **Intervalos de prêmios** ao todo: Joel Silver 1 (199
+           0 → 1991), Bo Derek 6 (1984 → 1990), Buzz Feitshans 9 (1985 →
+           1994) e Matthew Vaughn 13 (2002 → 2015).
+      385  - Os valores de `winner` são só `yes` e vazio.
+      386 
+      387 +### Comportamento do `csv-parse` conferido por script         
+      388 +                                                              
+      389 +Conferido na versão 7.0.3, com `record_delimiter` declarando C
+          +RLF e LF. Se a versão instalada for outra, vale repetir a conf
+          +erência; os testes de integração acima acusam qualquer diferen
+          +ça.                                                           
+      390 +                                                              
+      391 +- Arquivo misto é lido certo com `record_delimiter` explícito.
+          + Com a detecção automática, um arquivo que começa com LF deixa
+          + o CR no último campo das linhas com CRLF, e um que começa com
+          + CRLF junta as linhas com LF ao registro seguinte.            
+      392 +- `raw` de um registro precedido por duas linhas em branco vei
+          +o com restos das quebras delas no início, e `raw` de um regist
+          +ro terminado em CRLF veio com o CR no fim e sem o LF.         
+      393 +- `info.lines` de um registro que ocupa as linhas 6 e 7 veio 7
+          +.                                                             
+      394 +- A opção que pula linhas vazias não pula a linha só com espaç
+          +os: ela chega como um registro de um campo.                   
+      395 +- Com a leitura em listas de campos e a tolerância à quantidad
+          +e de colunas ligada, os campos a mais e a menos chegam como es
+          +tão. No modo de objetos por nome de coluna, os campos além do 
+          +cabeçalho são descartados e não dá para saber se tinham conteú
+          +do.                                                           
+      396 +- Um cabeçalho terminado em `;` gera uma coluna de nome vazio.
+      397 +- Com a tolerância a aspas ligada, aspas no meio de um campo e
+          + texto depois da aspa de fechamento são lidos como texto liter
+          +al; sem ela, o primeiro caso derruba a leitura do arquivo inte
+          +iro.                                                          
+      398 +- Uma aspa aberta no início de um campo e nunca fechada faz a 
+          +biblioteca consumir o resto do arquivo como um registro só. Co
+          +m a opção de pular registros com erro, os **Filmes** lidos ant
+          +es são mantidos e o trecho consumido é entregue de uma vez, co
+          +m o número da última linha do arquivo. O resultado é uma **Lin
+          +ha rejeitada** `malformed_row` na linha em que a aspa abre, co
+          +m todo o resto do arquivo no conteúdo. As linhas depois dela s
+          +e perdem; é uma limitação que o README deve trazer.           
+      399 +                                                              
+      400  ### A confirmar na implementação
+      401 
+      389 -- O `csv-parse` oferece opções para devolver o texto original 
+          -e o número da linha de cada registro, para aceitar linhas com 
+          -quantidade de campos diferente da do cabeçalho e para tratar a
+          -spas no meio de um campo como texto. A combinação exata deve s
+          -er conferida na documentação da versão instalada, inclusive co
+          -mo a biblioteca entrega os campos que passam do fim do cabeçal
+          -ho e os que caem em uma coluna de nome vazio.                 
+      390 -- Uma aspa aberta e nunca fechada pode fazer o leitor consumir
+          - o resto do arquivo como um registro só. O comportamento esper
+          -ado é registrar `malformed_row` e manter os **Filmes** já lido
+          -s; se a biblioteca não permitir isso, a decisão volta ao desen
+          -volvedor.                                                     
+      402  - O `node:sqlite` pode emitir um aviso de recurso experimental
+            conforme a versão do Node. O aviso não deve ser suprimido de
+           forma global; se aparecer, o README o menciona.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      375  - "Brian Robbinsand Sharla Sumpter Bridgett", erro de digitaçã
+           o do arquivo oficial, fica como um **Produtor** só.
+      376  - "Michael DeLuca" (2008) e "Michael De Luca" (2015) são dois
+           **Produtores** com uma **Vitória** cada (ADR-0003).
+      377  - Os intervalos podem ter sido calculados sem as **Linhas reje
+           itadas**; quem consome a API confere em `GET /rejected-rows` (
+           ADR-0001).
+      378 +- Uma aspa aberta no início de um campo e nunca fechada leva j
+          +unto todas as linhas seguintes do arquivo, que aparecem em uma
+          + única **Linha rejeitada**.                                   
+      379 
+      380  ### Fatos do arquivo oficial, conferidos por script
+      381 
+
+⏺ As regras de quebra de linha e a correção de linha e conteúdo estão na spec
+  (.scratch/api-golden-raspberry/spec.md). Antes de escrever, conferi o
+  comportamento no csv-parse 7.0.3 com um script, e os dois pontos que você
+  levantou se confirmam.
+
+  - Quebras de linha: LF, CRLF e a mistura são aceitas, com as duas declaradas
+    em record_delimiter. A detecção automática falha em arquivo misto: deixa um
+    CR no último campo ou junta duas linhas num registro.
+  - Conteúdo original: o raw chega com restos das quebras das linhas em branco
+    anteriores e com a quebra do próprio registro no fim (em CRLF, só o CR). A
+    correção remove CR e LF do início e do fim e mantém as quebras internas de
+    campo entre aspas.
+  - Número da linha: info.lines aponta a linha em que o registro termina. A
+    linha de início é esse valor menos as quebras que sobram no texto já
+    corrigido.
+  - Testes: o mesmo conjunto de Filmes em quatro formas (BOM, CRLF, mistura,
+    linhas em branco no meio e no fim) deve dar a mesma resposta nos três
+    recursos. Há também testes da Linha rejeitada depois de linhas em branco em
+    CRLF e do registro com problema que ocupa duas linhas.
+  - História de usuário: entrou como número 46; agora são 60.
+
+  A conferência trouxe três coisas que você não pediu e que entraram na spec:
+
+  - Linha só com espaços: a opção que pula linhas vazias não a pula, e ela
+    viraria Linha rejeitada. Tratei como linha em branco; está em "Further
+    Notes" como interpretação minha. Uma linha só com separadores (;;;;)
+    continua sendo rejeitada.
+  - Leitura em listas de campos: no modo de objetos por nome de coluna, o
+    csv-parse descarta os campos além do cabeçalho, e a regra dos campos extras
+    não teria como saber se tinham conteúdo. A spec manda ler em listas e mapear
+    pelo cabeçalho na Importação.
+  - Aspa nunca fechada: a biblioteca consome o resto do arquivo como um registro
+    só. Os Filmes anteriores são mantidos e o trecho vira uma única Linha
+    rejeitada malformed_row, mas as linhas seguintes se perdem. Entrou como
+    limitação conhecida para o README.
+
+  Não mexi em nenhum ADR desta vez: quebra de linha é detalhe de leitura, sem
+  uma decisão de domínio para registrar.
+
+❯ winner: aceito "yes" sem diferenciar maiúsculas e com espaços nas pontas.
+  Teste com "Yes" e " YES ".
+
+  Aceito que um produtor repetido no mesmo filme conte uma vez.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      313  - cada motivo de rejeição produz uma **Linha rejeitada** com o
+            número da linha, o conteúdo original e o motivo certos, e as
+           demais linhas são importadas;
+      314  - repetidos: a linha que marca **Vencedor** vale, venha antes
+           ou depois; com duas marcando, ou nenhuma, vale a primeira; a p
+           reterida aparece em `GET /rejected-rows`;
+      315  - um **Vencedor** repetido no arquivo não gera intervalo 0;
+      316 +- `winner` com `Yes` e com ` YES ` (espaços nas pontas) marca 
+          +**Vencedor**: os **Filmes** aparecem em `GET /movies?winner=tr
+          +ue` e as **Vitórias** entram nos intervalos; um valor diferent
+          +e, como `no` ou `yess`, não marca;                            
+      317  - campo entre aspas contendo ponto e vírgula;
+      318  - arquivo sem a coluna `winner`, linha sem o campo `winner` e
+           **Filme** sem **Estúdio**;
+      319  - colunas em outra ordem no cabeçalho;
+
+⏺ As duas regras já estavam na spec e no ADR-0001 desde a sua confirmação
+  anterior; o que faltava era o teste do winner, que acrescentei agora.
+
+  - Teste do winner: entrou na lista de cenários da Importação em spec.md
+    (.scratch/api-golden-raspberry/spec.md). Com Yes e YES, os Filmes devem
+    aparecer em GET /movies?winner=true e as Vitórias devem entrar nos
+    intervalos. Incluí o contraexemplo: valores como no ou yess não marcam
+    Vencedor.
+  - Produtor repetido no mesmo Filme: nada a mudar. A regra, a história de
+    usuário 18 e o teste (a repetição não gera intervalo 0) já estavam lá.
+
+  A regra do Produtor repetido continua registrada só na spec, sem ADR.
+
+❯ Corpo de erro: exatamente statusCode, error e message. O Fastify acrescenta
+  "code" nos erros de validação, então é preciso um tratador de erros próprio.
+  Corrija a nota que diz que é o formato padrão dele.
+
+  Aspa nunca fechada: registre uma malformed_row na linha em que a aspa abre,
+  com o texto restante como conteúdo, e mantenha os filmes já lidos. No
+  csv-parse 7.0.3 isso funciona com skip_records_with_error e on_skip. Retire o
+  item de "A confirmar" e inclua um teste.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 7 lines, removed 1 line
+      248  ]
+      249  ```
+      250 
+      251 -**Erros**: 400 para filtro inválido, 404 para rota inexistente
+          - e 405, com o cabeçalho `Allow`, para verbo não suportado em u
+          -ma rota existente. O Fastify responde 404 nesse último caso po
+          -r padrão, então o 405 precisa ser tratado de forma explícita. 
+          -Todos os erros têm o mesmo corpo:                             
+      251 +**Erros**: 400 para filtro inválido, 404 para rota inexistente
+          + e 405, com o cabeçalho `Allow`, para verbo não suportado em u
+          +ma rota existente. O Fastify responde 404 nesse último caso po
+          +r padrão, então o 405 precisa ser tratado de forma explícita. 
+      252 
+      253 +Todos os erros têm o mesmo corpo, com exatamente três propried
+          +ades: `statusCode`, `error` e `message`.                      
+      254 +                                                              
+      255  ```json
+      256  { "statusCode": 400, "error": "Bad Request", "message": "..."
+           }
+      257  ```
+      258 
+      259 +- `statusCode` repete o status HTTP, `error` é o nome padrão d
+          +esse status e `message` explica o problema.                   
+      260 +- O formato não é o que o Fastify devolve por conta própria: n
+          +os erros de validação ele acrescenta a propriedade `code` (`FS
+          +T_ERR_VALIDATION`). Por isso a aplicação registra um tratador 
+          +de erros próprio, e um tratador de rota não encontrada, que mo
+          +ntam o corpo com as três propriedades e nenhuma outra.        
+      261 +- Um erro inesperado responde 500 com o mesmo corpo e uma mens
+          +agem genérica. O detalhe do erro vai para o log e não para a r
+          +esposta; o tratador padrão do Fastify devolveria a mensagem in
+          +terna.                                                        
+      262 +                                                              
+      263  **OpenAPI**: o documento é gerado a partir dos esquemas das ro
+           tas e servido em `/openapi.json`, com uma página navegável em
+           `/docs`.
+      264 
+      265  ### Entrega
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines
+      161  | `no_producers` | não sobra nenhum **Produtor** após a separa
+           ção |
+      162  | `duplicate_movie` | a linha repete um **Filme** e foi preter
+           ida (regra abaixo) |
+      163 
+      164 +`malformed_row` cobre o registro que o `csv-parse` não consegu
+          +e interpretar mesmo com a tolerância a aspas ligada. O caso co
+          +nhecido é a aspa aberta no início de um campo e nunca fechada:
+          + a biblioteca consome dali até o fim do arquivo como um regist
+          +ro só. A **Importação** registra uma única **Linha rejeitada**
+          + na linha em que a aspa abre, com todo o texto restante do arq
+          +uivo como conteúdo, e mantém os **Filmes** lidos antes dela. A
+          +s linhas depois da aspa não são importadas. Isso é feito com a
+          +s opções `skip_records_with_error` e `on_skip` do `csv-parse`,
+          + que entregam o trecho consumido em vez de derrubar a leitura;
+          + o número da linha e o conteúdo passam pela mesma correção das
+          + demais **Linhas rejeitadas**.                                
+      165 +                                                              
+      166  Uma linha com menos campos do que o cabeçalho é aceita quando
+           só faltam colunas opcionais no fim (por exemplo, sem o campo `
+           winner`).
+      167 
+      168  Campo extra é todo campo que não corresponde a uma coluna com
+           nome no cabeçalho: os que passam do fim do cabeçalho e os que
+           caem em uma coluna de nome vazio. Campos extras vazios (ou só
+           com espaços) são ignorados, e a linha é importada normalmente;
+            é o caso do ponto e vírgula sobrando no fim da linha. Basta u
+           m campo extra com conteúdo para a linha ser rejeitada com `col
+           umn_mismatch`, porque nesse caso os campos podem estar desloca
+           dos e um **Estúdio** seria lido como **Produtor** (ADR-0001).
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      322  - repetidos: a linha que marca **Vencedor** vale, venha antes
+           ou depois; com duas marcando, ou nenhuma, vale a primeira; a p
+           reterida aparece em `GET /rejected-rows`;
+      323  - um **Vencedor** repetido no arquivo não gera intervalo 0;
+      324  - `winner` com `Yes` e com ` YES ` (espaços nas pontas) marca
+           **Vencedor**: os **Filmes** aparecem em `GET /movies?winner=tr
+           ue` e as **Vitórias** entram nos intervalos; um valor diferent
+           e, como `no` ou `yess`, não marca;
+      325 +- aspa nunca fechada: num arquivo com linhas boas, depois uma 
+          +linha com aspa aberta no início de um campo e mais linhas em s
+          +eguida, os **Filmes** anteriores aparecem em `GET /movies`, e 
+          +`GET /rejected-rows` traz uma única `malformed_row` com o núme
+          +ro da linha em que a aspa abre e, no conteúdo, o texto dessa l
+          +inha até o fim do arquivo; os **Filmes** das linhas seguintes 
+          +não aparecem;                                                 
+      326  - campo entre aspas contendo ponto e vírgula;
+      327  - arquivo sem a coluna `winner`, linha sem o campo `winner` e
+           **Filme** sem **Estúdio**;
+      328  - colunas em outra ordem no cabeçalho;
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines, removed 1 line
+      337 
+      338  Para as convenções HTTP:
+      339 
+      340 -- filtro inválido em `/movies` (`year=abc`, `winner=talvez`) r
+          -esponde 400 com o corpo de erro padrão;                       
+      340 +- filtro inválido em `/movies` (`year=abc`, `winner=talvez`) r
+          +esponde 400;                                                  
+      341  - rota inexistente responde 404;
+      342  - POST em cada um dos três recursos responde 405 com `Allow`;
+      343 +- nos três casos (400, 404 e 405) o corpo tem exatamente as pr
+          +opriedades `statusCode`, `error` e `message`, sem `code` nem q
+          +ualquer outra, e `statusCode` é igual ao status HTTP;         
+      344  - as respostas têm `Content-Type` JSON;
+      345  - `/openapi.json` descreve os três recursos.
+      346 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 12 lines, removed 1 line
+      367 
+      368  O levantamento (26 perguntas, registrado em `docs/interacoes-c
+           hats/`) definiu as regras de domínio, a stack e os recursos. O
+           s pontos abaixo completam lacunas que ele não cobriu. Qualquer
+            um pode ser revisto sem afetar os demais.
+      369 
+      370 -Quatro lacunas já foram decididas pelo desenvolvedor e deixara
+          -m de ser pendência: `yes` vale sem diferenciar maiúsculas e co
+          -m espaços em volta (ADR-0001); um **Produtor** repetido no cré
+          -dito do mesmo **Filme** conta uma vez; campos extras vazios sã
+          -o ignorados, com rejeição só quando algum campo extra tem cont
+          -eúdo (ADR-0001); e as quebras de linha LF, CRLF e mistas são a
+          -ceitas com `record_delimiter` explícito, com a correção do núm
+          -ero da linha e do conteúdo original.                          
+      370 +Já foram decididas pelo desenvolvedor e deixaram de ser pendên
+          +cia:                                                          
+      371 
+      372 +- `yes` vale sem diferenciar maiúsculas e com espaços nas pont
+          +as (ADR-0001);                                                
+      373 +- um **Produtor** repetido no crédito do mesmo **Filme** conta
+          + uma vez;                                                     
+      374 +- campos extras vazios são ignorados, com rejeição só quando a
+          +lgum campo extra tem conteúdo (ADR-0001);                     
+      375 +- quebras de linha LF, CRLF e mistas são aceitas com `record_d
+          +elimiter` explícito, com a correção do número da linha e do co
+          +nteúdo original;                                              
+      376 +- o corpo de erro tem exatamente `statusCode`, `error` e `mess
+          +age`, montado por um tratador próprio;                        
+      377 +- a aspa nunca fechada vira uma `malformed_row` na linha em qu
+          +e abre, e os **Filmes** já lidos são mantidos.                
+      378 +                                                              
+      379 +Continuam como escolha desta spec:                            
+      380 +                                                              
+      381 +- **Erro inesperado responde 500 com mensagem genérica.** O de
+          +senvolvedor definiu o formato do corpo; esconder a mensagem in
+          +terna do erro é acréscimo desta spec, já que o tratador própri
+          +o passa a responder também por esse caso.                     
+      382 +                                                              
+      383  - **Linha só com espaços é linha em branco.** O desenvolvedor
+           pediu linhas em branco ignoradas no meio e no fim. A opção do
+           `csv-parse` que pula linhas vazias não pula a que só tem espaç
+           os, que viraria uma **Linha rejeitada** por `column_mismatch`;
+            esta spec a trata como linha em branco.
+      384 
+      385  - **Cabeçalho com coluna de nome vazio.** O desenvolvedor pedi
+           u o teste com ponto e vírgula sobrando em todas as linhas, o q
+           ue inclui o cabeçalho. Esta spec trata a coluna sem nome como
+           inexistente e os campos sob ela como campos extras, para que a
+            regra seja uma só.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Removed 1 line
+      385  - **Cabeçalho com coluna de nome vazio.** O desenvolvedor pedi
+           u o teste com ponto e vírgula sobrando em todas as linhas, o q
+           ue inclui o cabeçalho. Esta spec trata a coluna sem nome como
+           inexistente e os campos sob ela como campos extras, para que a
+            regra seja uma só.
+      386  - **Códigos de motivo** das **Linhas rejeitadas** e a ordem em
+            que são verificados.
+      387  - **Formato de `GET /movies`**: lista simples, sem envelope e
+           sem identificador, ordenada por ano e título.
+      388 -- **Formato único do corpo de erro**, o mesmo que o Fastify já
+          - produz.                                                      
+      388  - **Caminhos do OpenAPI** (`/openapi.json` e `/docs`).
+      389  - **Cabeçalho do CSV** comparado sem diferenciar maiúsculas e
+           sem depender da ordem das colunas.
+      390  - **Caminho padrão do CSV** resolvido a partir da raiz do proj
+           eto.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)  ⎿  Added 10 lines, removed 1 line
+      417  - Com a leitura em listas de campos e a tolerância à quantidad
+           e de colunas ligada, os campos a mais e a menos chegam como es
+           tão. No modo de objetos por nome de coluna, os campos além do
+           cabeçalho são descartados e não dá para saber se tinham conteú
+           do.
+      418  - Um cabeçalho terminado em `;` gera uma coluna de nome vazio.
+      419  - Com a tolerância a aspas ligada, aspas no meio de um campo e
+            texto depois da aspa de fechamento são lidos como texto liter
+           al; sem ela, o primeiro caso derruba a leitura do arquivo inte
+           iro.
+      420 -- Uma aspa aberta no início de um campo e nunca fechada faz a 
+          -biblioteca consumir o resto do arquivo como um registro só. Co
+          -m a opção de pular registros com erro, os **Filmes** lidos ant
+          -es são mantidos e o trecho consumido é entregue de uma vez, co
+          -m o número da última linha do arquivo. O resultado é uma **Lin
+          -ha rejeitada** `malformed_row` na linha em que a aspa abre, co
+          -m todo o resto do arquivo no conteúdo. As linhas depois dela s
+          -e perdem; é uma limitação que o README deve trazer.           
+      420 +- Uma aspa aberta no início de um campo e nunca fechada faz a 
+          +biblioteca consumir o resto do arquivo como um registro só. Co
+          +m `skip_records_with_error` e `on_skip`, os registros lidos an
+          +tes são mantidos e o trecho consumido é entregue de uma vez, c
+          +om o número da última linha do arquivo; a correção do número d
+          +a linha leva à linha em que a aspa abre.                      
+      421 
+      422 +### Comportamento do Fastify conferido por script             
+      423 +                                                              
+      424 +Conferido na versão 5.12.10, sem tratador de erros próprio.   
+      425 +                                                              
+      426 +- Filtro inválido responde 400 com `statusCode`, `code` (`FST_
+          +ERR_VALIDATION`), `error` e `message`.                        
+      427 +- Rota inexistente responde 404 com `message`, `error` e `stat
+          +usCode`, sem `code`.                                          
+      428 +- Verbo não suportado em rota existente responde 404, e não 40
+          +5.                                                            
+      429 +- Um erro lançado dentro da rota responde 500 com a mensagem i
+          +nterna do erro em `message`.                                  
+      430 +                                                              
+      431  ### A confirmar na implementação
+      432 
+      433  - O `node:sqlite` pode emitir um aviso de recurso experimental
+            conforme a versão do Node. O aviso não deve ser suprimido de
+           forma global; se aparecer, o README o menciona.
+
+❯ O cabeçalho Allow do 405 é "GET, HEAD".
+
+  Registre um aviso no log quando o cabeçalho não tiver a coluna winner.
+
+  Inclua a spec nos links do README. Deixe claro que eu exporto as conversas e
+  que o agente escreve só o resumo.
+
+  Mova de "sem pergunta ao desenvolvedor" para decisões confirmadas o que
+  confirmei aqui.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Estou aplicando os quatro pedidos na spec; em seguida vou conferir os ajustes.
+  · summary
+
+  Made 1 scratchpad edit +31, ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      80  44. Como avaliador, quero que a aplicação suba com um arquivo q
+          ue só tem o cabeçalho, para que a ausência de dados seja tratad
+          a como um conjunto de dados válido.
+      81  45. Como avaliador, quero que um ponto e vírgula sobrando no fi
+          m das linhas não descarte nenhuma delas, para que um arquivo ex
+          portado com separador final seja importado por inteiro.
+      82  46. Como avaliador, quero que arquivos com quebras de linha LF,
+           CRLF ou as duas misturadas, com ou sem BOM, sejam lidos da mes
+          ma forma, para que o sistema onde o arquivo foi editado não mud
+          e o resultado.
+      83 +47. Como operador, quero um aviso no log quando o cabeçalho não
+         + tem a coluna `winner`, para entender por que nenhum **Filme** 
+         +saiu como **Vencedor**.                                        
+      84 
+      85  ### Convenções HTTP
+      86 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      135  - Os registros são lidos como listas de campos, e a **Importaç
+           ão** associa cada campo à coluna pelo cabeçalho. O modo em que
+            a biblioteca devolve objetos por nome de coluna não serve, po
+           rque ele descarta os campos que passam do fim do cabeçalho e a
+            regra dos campos extras precisa vê-los.
+      136  - A primeira linha é o cabeçalho. As colunas são localizadas p
+           elo nome, sem depender da ordem; a comparação dos nomes ignora
+            maiúsculas e espaços nas pontas.
+      137  - Colunas obrigatórias: `year`, `title` e `producers`. `studio
+           s` e `winner` são opcionais.
+      138 +- Cabeçalho sem a coluna `winner` não impede a aplicação de su
+          +bir, mas a **Importação** registra um aviso no log, uma vez, d
+          +izendo que a coluna não foi encontrada e que nenhum **Filme** 
+          +será **Vencedor**. Sem ela todas as listas de intervalos vêm v
+          +azias, e o aviso é o que diferencia um arquivo sem **Vencedore
+          +s** de um cabeçalho com o nome da coluna errado.              
+      139  - Uma coluna do cabeçalho com nome vazio não é uma coluna: é o
+            que acontece quando o cabeçalho termina com um ponto e vírgul
+           a sobrando. Os campos que caem nela são campos extras (regra a
+           baixo).
+      140  - Falha de arquivo, que impede a aplicação de subir (ADR-0001)
+           : arquivo inexistente, ilegível, vazio ou com cabeçalho sem al
+           guma coluna obrigatória.
+      141  - Arquivo só com cabeçalho é válido: a aplicação sobe com zero
+            **Filmes**.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      252  ]
+      253  ```
+      254 
+      255 -**Erros**: 400 para filtro inválido, 404 para rota inexistente
+          - e 405, com o cabeçalho `Allow`, para verbo não suportado em u
+          -ma rota existente. O Fastify responde 404 nesse último caso po
+          -r padrão, então o 405 precisa ser tratado de forma explícita. 
+      255 +**Erros**: 400 para filtro inválido, 404 para rota inexistente
+          + e 405, com o cabeçalho `Allow: GET, HEAD`, para verbo não sup
+          +ortado em uma rota existente. O Fastify responde 404 nesse últ
+          +imo caso por padrão, então o 405 precisa ser tratado de forma 
+          +explícita.                                                    
+      256 
+      257  Todos os erros têm o mesmo corpo, com exatamente três propried
+           ades: `statusCode`, `error` e `message`.
+      258 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      341 
+      342  - filtro inválido em `/movies` (`year=abc`, `winner=talvez`) r
+           esponde 400;
+      343  - rota inexistente responde 404;
+      344 -- POST em cada um dos três recursos responde 405 com `Allow`; 
+      344 +- POST em cada um dos três recursos responde 405 com o cabeçal
+          +ho `Allow` valendo `GET, HEAD`;                               
+      345  - nos três casos (400, 404 e 405) o corpo tem exatamente as pr
+           opriedades `statusCode`, `error` e `message`, sem `code` nem q
+           ualquer outra, e `statusCode` é igual ao status HTTP;
+      346  - as respostas têm `Content-Type` JSON;
+      347  - `/openapi.json` descreve os três recursos.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      326  - `winner` com `Yes` e com ` YES ` (espaços nas pontas) marca
+           **Vencedor**: os **Filmes** aparecem em `GET /movies?winner=tr
+           ue` e as **Vitórias** entram nos intervalos; um valor diferent
+           e, como `no` ou `yess`, não marca;
+      327  - aspa nunca fechada: num arquivo com linhas boas, depois uma
+           linha com aspa aberta no início de um campo e mais linhas em s
+           eguida, os **Filmes** anteriores aparecem em `GET /movies`, e
+           `GET /rejected-rows` traz uma única `malformed_row` com o núme
+           ro da linha em que a aspa abre e, no conteúdo, o texto dessa l
+           inha até o fim do arquivo; os **Filmes** das linhas seguintes
+           não aparecem;
+      328  - campo entre aspas contendo ponto e vírgula;
+      329 -- arquivo sem a coluna `winner`, linha sem o campo `winner` e 
+          -**Filme** sem **Estúdio**;                                    
+      329 +- arquivo sem a coluna `winner` (a aplicação sobe, nenhum **Fi
+          +lme** é **Vencedor** e os intervalos vêm vazios), linha sem o 
+          +campo `winner` e **Filme** sem **Estúdio**;                   
+      330  - colunas em outra ordem no cabeçalho;
+      331  - arquivo com um ponto e vírgula sobrando no fim de todas as l
+           inhas, em duas variantes (com e sem a sobra também no cabeçalh
+           o): todos os **Filmes** são importados, o resultado dos interv
+           alos é o mesmo do arquivo sem a sobra e `GET /rejected-rows` v
+           em vazio;
+      332  - linha com um campo extra com conteúdo vira **Linha rejeitada
+           ** com `column_mismatch`, e as demais são importadas;
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines
+      286 
+      287  As falhas de arquivo são verificadas no mesmo ponto: a fábrica
+            rejeita.
+      288 
+      289 +O que vai só para o log também fica sem teste automatizado: o 
+          +aviso de cada **Linha rejeitada**, o resumo da **Importação** 
+          +e o aviso de cabeçalho sem a coluna `winner`.                 
+      290 +                                                              
+      291  O ponto de entrada (leitura de `MOVIES_CSV_PATH` e `PORT`, abe
+           rtura da porta, código de saída) não tem teste automatizado. F
+           oi uma escolha consciente para manter um só ponto de teste; po
+           r isso ele deve conter o mínimo de lógica.
+      292 
+      293  ### Arquivos de teste
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      268 
+      269  ### Entrega
+      270 
+      271 -- README em português: pré-requisitos, como instalar, como rod
+          -ar, como trocar o arquivo CSV e a porta, como rodar os testes 
+          -de integração, os três recursos com exemplos, as limitações co
+          -nhecidas e os ponteiros para o glossário, os ADRs e o registro
+          - de IA.                                                       
+      271 +- README em português: pré-requisitos, como instalar, como rod
+          +ar, como trocar o arquivo CSV e a porta, como rodar os testes 
+          +de integração, os três recursos com exemplos, as limitações co
+          +nhecidas e os links para o glossário, os ADRs, esta spec e o r
+          +egistro de IA.                                                
+      272  - Scripts no manifesto do pacote para iniciar, testar, checar
+           tipos e rodar o lint.
+      273  - CI no GitHub Actions rodando lint, checagem de tipos e teste
+           s em Node 24, a cada envio e a cada pull request.
+      274  - Registro de IA em `docs/interacoes-chats/`: o histórico comp
+           leto das conversas e um resumo das decisões e das skills usada
+           s.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 4 lines, removed 2 lines
+      271  - README em português: pré-requisitos, como instalar, como rod
+           ar, como trocar o arquivo CSV e a porta, como rodar os testes
+           de integração, os três recursos com exemplos, as limitações co
+           nhecidas e os links para o glossário, os ADRs, esta spec e o r
+           egistro de IA.
+      272  - Scripts no manifesto do pacote para iniciar, testar, checar
+           tipos e rodar o lint.
+      273  - CI no GitHub Actions rodando lint, checagem de tipos e teste
+           s em Node 24, a cada envio e a cada pull request.
+      274 -- Registro de IA em `docs/interacoes-chats/`: o histórico comp
+          -leto das conversas e um resumo das decisões e das skills usada
+          -s.                                                            
+      275 -- A pasta passa a ser um repositório git, com arquivo de exclu
+          -sões para dependências instaladas.                            
+      274 +- Registro de IA em `docs/interacoes-chats/`, em duas partes c
+          +om responsáveis diferentes:                                   
+      275 +  - o histórico completo das conversas é exportado pelo desenv
+          +olvedor, que coloca os arquivos nessa pasta. O agente não cria
+          +, não reconstrói e não edita esses arquivos;                  
+      276 +  - o resumo é escrito pelo agente, na mesma pasta: as decisõe
+          +s tomadas, as skills usadas e em qual conversa exportada cada 
+          +etapa está. Ele se baseia nas conversas que já estiverem na pa
+          +sta, nesta spec e nos ADRs, e diz quais conversas ainda não ti
+          +nham sido exportadas quando foi escrito.                      
+      277 +- A pasta passa a ser um repositório git, com arquivo de exclu
+          +sões para dependências instaladas. A pasta `.scratch/` é versi
+          +onada, porque o README aponta para esta spec.                 
+      278 
+      279  ## Testing Decisions
+      280 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      366  - Testes unitários, por exigência do enunciado, e teste automa
+           tizado do ponto de entrada.
+      367  - Cache da resposta dos **Intervalos de prêmios**.
+      368  - Criação do repositório público no GitHub e envio do código.
+           O `gh` não está instalado na máquina e a conta é do desenvolve
+           dor; é um passo manual dele, depois da implementação.
+      369 +- Exportação das conversas com o agente para `docs/interacoes-
+          +chats/`. É feita pelo desenvolvedor; ao agente cabe só o resum
+          +o.                                                            
+      370 
+      371  ## Further Notes
+      372 
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Os pedidos das duas últimas mensagens estão na spec
+  (.scratch/api-golden-raspberry/spec.md). Conferi o comportamento do Fastify
+  5.12.10 com um script antes de corrigir a nota.
+
+  - Corpo de erro: exatamente statusCode, error e message, montado por um
+    tratador de erros próprio e um tratador de rota não encontrada. A nota que
+    dizia ser o formato padrão do Fastify saiu; no lugar está o que o script
+    mostrou: nos erros de validação ele acrescenta code (FST_ERR_VALIDATION). Há
+    teste de que 400, 404 e 405 trazem só as três propriedades.
+  - Aspa nunca fechada: virou regra na seção das regras por linha, com
+    skip_records_with_error e on_skip, e ganhou um teste. O item já não estava
+    em "A confirmar"; ali resta só o aviso do node:sqlite.
+  - Allow: o 405 responde Allow: GET, HEAD, no contrato e no teste.
+  - Coluna winner ausente: a Importação registra um aviso no log, uma vez.
+    Entrou como história de usuário 47 (agora são 61). O aviso não tem teste,
+    porque os testes não verificam o log; a spec diz isso de forma explícita.
+  - README: a lista de links inclui a spec. Por isso a spec diz também que
+    .scratch/ é versionada.
+  - Registro de IA: você exporta as conversas para docs/interacoes-chats/; o
+    agente não cria, não reconstrói e não edita esses arquivos, e escreve só o
+    resumo. A exportação entrou em "Out of Scope".
+  - Decisões confirmadas: "Further Notes" tem agora uma seção própria com as
+    doze decisões que você confirmou nesta revisão, separada da seção "sem
+    pergunta ao desenvolvedor".
+
+  Um acréscimo meu saiu do tratador próprio: erro inesperado responde 500 com
+  mensagem genérica, e o detalhe vai só para o log. O Fastify, por padrão,
+  devolve a mensagem interna do erro na resposta. Está na seção "sem pergunta".
+
+  Continuam nessa seção, sem a sua confirmação: cabeçalho com coluna de nome
+  vazio, linha só com espaços tratada como linha em branco, os quatro códigos de
+  motivo que você não usou, o formato de GET /movies, os caminhos do OpenAPI, a
+  comparação do cabeçalho do CSV, o caminho padrão do CSV e o Biome.
+
+❯ <ide_selection>The user selected the lines 390 to 390 from /Users/leoweverton
+  /Downloads/back-end-ai-test/.scratch/api-golden-raspberry/spec.md:
+  sem per
+
+  This may or may not be related to the current task.</ide_selection>
+
+❯ Faltam duas correções na spec. Não implemente nada.
+
+  Produtores: "and" separa sem diferenciar maiúsculas, só como palavra inteira,
+  e também logo após a vírgula sem espaço. "A,and B" e "A AND B" viram A e B;
+  "Wes Anderson" e "Andy Sand" não são separados. Atualize as regras por linha,
+  a user story 17 e o ADR-0003, e inclua testes para esses casos.
+
+  Número da linha das Linhas rejeitadas: não calcule a partir de info.lines,
+  que erra com CRLF dentro de aspas e com linhas em branco após uma aspa nunca
+  fechada. Use 1 + a quantidade de LF no texto original antes do início do
+  registro, localizando cada registro em sequência, a partir do fim do
+  anterior. Corrija todos os trechos que citam info.lines e inclua testes para
+  os dois casos.
+
+  No ADR-0001, troque "faltam colunas" por "faltam colunas obrigatórias".
+
+  Nas limitações conhecidas, acrescente: se houver outra aspa mais adiante no
+  arquivo, uma aspa aberta pode juntar linhas em um único Filme, sem gerar
+  Linha rejeitada.
+
+  No fim, liste o que mudou.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      44  14. Como consumidor da API, quero os itens de `min` e de `max`
+          sempre na mesma ordem, para comparar respostas sem ordená-las.
+      45  15. Como avaliador, quero que nomes escritos de forma diferente
+           sejam **Produtores** diferentes, para que a API não funda duas
+           pessoas por palpite.
+      46  16. Como avaliador, quero que espaços nas pontas e espaços repe
+          tidos no nome não criem um **Produtor** novo, para que diferenç
+          as invisíveis não separem a mesma grafia.
+      47 -17. Como avaliador, quero que o campo de produtores seja separa
+         -do por vírgula, por " and " e por ", and ", para que cada **Pro
+         -dutor** de um **Filme** seja reconhecido individualmente.      
+      47 +17. Como avaliador, quero que o campo de produtores seja separa
+         +do por vírgula e pela palavra "and", com qualquer combinação de
+         + maiúsculas e só quando ela é uma palavra inteira, para que cad
+         +a **Produtor** de um **Filme** seja reconhecido individualmente
+         + sem partir nomes como "Wes Anderson".                         
+      48  18. Como avaliador, quero que um **Produtor** repetido no crédi
+          to do mesmo **Filme** conte uma vez só, para que a repetição nã
+          o crie um **Intervalo de prêmios** 0 falso.
+      49 
+      50  ### Filmes
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 6 lines, removed 1 line
+      148 
+      149  - **Ano**: só dígitos, valor maior que zero.
+      150  - **Título**: não vazio. É comparado de forma exata, sem alter
+           ar maiúsculas nem espaços internos.
+      151 -- **Produtores**: o campo é separado por vírgula e pela palavr
+          -a `and` cercada de espaços; cada pedaço tem os espaços das pon
+          -tas removidos e os espaços repetidos reduzidos a um; pedaços v
+          -azios são descartados (é o que resolve ", and "). Não há lista
+          - de exceções (ADR-0003). Um nome repetido no mesmo campo conta
+          - uma vez, na primeira posição em que aparece. Depois disso pre
+          -cisa sobrar ao menos um **Produtor**.                         
+      151 +- **Produtores**: o campo é separado por vírgula e pela palavr
+          +a `and` (ADR-0003).                                           
+      152 +  - O `and` separa sem diferenciar maiúsculas: `and`, `And` e 
+          +`AND` valem igual.                                            
+      153 +  - Só separa como palavra inteira: precisa ter, de cada lado,
+          + um espaço em branco, uma vírgula ou a ponta do campo. A vírgu
+          +la conta mesmo sem espaço depois dela.                        
+      154 +  - "A and B", "A AND B", "A, and B" e "A,and B" viram A e B. 
+      155 +  - "Wes Anderson" e "Andy Sand" não são separados, porque o `
+          +and` está dentro de uma palavra. "Rock-and-Roll" também não, p
+          +orque hífen não delimita.                                     
+      156 +  - Cada pedaço tem os espaços das pontas removidos e os espaç
+          +os repetidos reduzidos a um; pedaços vazios são descartados (é
+          + o que resolve ", and " e ",and "). Não há lista de exceções. 
+          +Um nome repetido no mesmo campo conta uma vez, na primeira pos
+          +ição em que aparece. Depois disso precisa sobrar ao menos um *
+          +*Produtor**.                                                  
+      157  - **Estúdios**: separados só por vírgula, com espaços das pont
+           as removidos e pedaços vazios descartados. Campo vazio ou colu
+           na ausente resulta em lista vazia.
+      158  - **Vencedor**: `yes`, sem diferenciar maiúsculas e ignorando
+           espaços em volta, marca **Vencedor** (ADR-0001). Qualquer outr
+           o valor, campo vazio ou coluna ausente significa não **Vencedo
+           r**.
+      159 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      153    - Só separa como palavra inteira: precisa ter, de cada lado,
+            um espaço em branco, uma vírgula ou a ponta do campo. A vírgu
+           la conta mesmo sem espaço depois dela.
+      154    - "A and B", "A AND B", "A, and B" e "A,and B" viram A e B.
+      155    - "Wes Anderson" e "Andy Sand" não são separados, porque o `
+           and` está dentro de uma palavra. "Rock-and-Roll" também não, p
+           orque hífen não delimita.
+      156 -  - Cada pedaço tem os espaços das pontas removidos e os espaç
+          -os repetidos reduzidos a um; pedaços vazios são descartados (é
+          - o que resolve ", and " e ",and "). Não há lista de exceções. 
+          -Um nome repetido no mesmo campo conta uma vez, na primeira pos
+          -ição em que aparece. Depois disso precisa sobrar ao menos um *
+          -*Produtor**.                                                  
+      156 +  - Cada pedaço tem os espaços das pontas removidos e os espaç
+          +os repetidos reduzidos a um; pedaços vazios são descartados (é
+          + o que resolve ", and " e ",and "). Não há lista de exceções. 
+          +  - Um nome repetido no mesmo campo conta uma vez, na primeira
+          + posição em que aparece. Depois disso precisa sobrar ao menos 
+          +um **Produtor**.                                              
+      157  - **Estúdios**: separados só por vírgula, com espaços das pont
+           as removidos e pedaços vazios descartados. Campo vazio ou colu
+           na ausente resulta em lista vazia.
+      158  - **Vencedor**: `yes`, sem diferenciar maiúsculas e ignorando
+           espaços em volta, marca **Vencedor** (ADR-0001). Qualquer outr
+           o valor, campo vazio ou coluna ausente significa não **Vencedo
+           r**.
+      159 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 6 lines, removed 4 lines
+      187  - Cada **Linha rejeitada** guarda o número da linha no arquivo
+           , o conteúdo original e o motivo.
+      188  - O número é o da linha física, contando o cabeçalho como linh
+           a 1 e contando as linhas em branco. Para um registro que ocupa
+            várias linhas (campo entre aspas com quebra de linha), vale a
+            linha em que ele começa.
+      189  - O conteúdo original é o texto do registro como está no arqui
+           vo, sem a quebra de linha final e sem nada das linhas em branc
+           o que vêm antes dele. Quebras de linha dentro de um campo entr
+           e aspas fazem parte do conteúdo e são mantidas.
+      190 -- O `csv-parse` não entrega esses dois valores prontos, e a **
+          -Importação** corrige ambos antes de guardar a **Linha rejeitad
+          -a**:                                                          
+      191 -  - o texto bruto do registro (`raw`) pode começar com restos 
+          -das quebras das linhas em branco anteriores e terminar com a q
+          -uebra do próprio registro, inteira ou só o CR. A correção remo
+          -ve os CR e LF do início e do fim;                             
+      192 -  - o número informado (`info.lines`) é o da linha em que o re
+          -gistro termina. A linha em que ele começa é esse número menos 
+          -a quantidade de quebras de linha que sobram no texto já corrig
+          -ido. Para um registro de uma linha só, os dois coincidem.     
+      193 -- A mesma correção vale para o registro que a biblioteca não c
+          -onsegue interpretar e entrega pelo aviso de registro pulado.  
+      190 +- O `csv-parse` não entrega esses dois valores prontos. A **Im
+          +portação** guarda o texto original do arquivo e obtém os dois 
+          +a partir dele:                                                
+      191 +  - **Conteúdo**: o texto bruto do registro (`raw`) pode começ
+          +ar com restos das quebras das linhas em branco anteriores e te
+          +rminar com a quebra do próprio registro, inteira ou só o CR. O
+          + conteúdo é esse texto sem os CR e LF do início e do fim.     
+      192 +  - **Número da linha**: o conteúdo é localizado no texto orig
+          +inal, e o número é 1 + a quantidade de LF que existem antes do
+          + início do registro.                                          
+      193 +  - **Localização em sequência**: a busca de cada registro com
+          +eça onde terminou o anterior, na ordem do arquivo. Entram na s
+          +equência todos os registros que a biblioteca entrega: os que v
+          +iram **Filme**, os que serão rejeitados, as linhas só com espa
+          +ços e os registros que ela pula por erro. É a sequência que dá
+          + o número certo quando o arquivo tem linhas idênticas, como as
+          + de um **Filme** repetido.                                    
+      194 +- O contador de linhas da biblioteca (`info.lines`, e o equiva
+          +lente no erro de um registro pulado) não é usado para o número
+          + da linha. Ele erra em dois casos conferidos: com CRLF dentro 
+          +de um campo entre aspas conta duas linhas por quebra, e o erro
+          + passa para todos os registros seguintes; e depois de uma aspa
+          + nunca fechada ele inclui as linhas em branco do fim do arquiv
+          +o.                                                            
+      195 +- O mesmo vale para o registro que a biblioteca não consegue i
+          +nterpretar e entrega pelo aviso de registro pulado.           
+      196  - Cada uma é escrita no log em nível de aviso, com linha e mot
+           ivo. Ao fim da **Importação**, o log traz um resumo com a quan
+           tidade de **Filmes** importados e de **Linhas rejeitadas**.
+      197 
+      198  ### Esquema do banco
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      168  | `no_producers` | não sobra nenhum **Produtor** após a separa
+           ção |
+      169  | `duplicate_movie` | a linha repete um **Filme** e foi preter
+           ida (regra abaixo) |
+      170 
+      171 -`malformed_row` cobre o registro que o `csv-parse` não consegu
+          -e interpretar mesmo com a tolerância a aspas ligada. O caso co
+          -nhecido é a aspa aberta no início de um campo e nunca fechada:
+          - a biblioteca consome dali até o fim do arquivo como um regist
+          -ro só. A **Importação** registra uma única **Linha rejeitada**
+          - na linha em que a aspa abre, com todo o texto restante do arq
+          -uivo como conteúdo, e mantém os **Filmes** lidos antes dela. A
+          -s linhas depois da aspa não são importadas. Isso é feito com a
+          -s opções `skip_records_with_error` e `on_skip` do `csv-parse`,
+          - que entregam o trecho consumido em vez de derrubar a leitura;
+          - o número da linha e o conteúdo passam pela mesma correção das
+          - demais **Linhas rejeitadas**.                                
+      171 +`malformed_row` cobre o registro que o `csv-parse` não consegu
+          +e interpretar mesmo com a tolerância a aspas ligada. O caso co
+          +nhecido é a aspa aberta no início de um campo e nunca fechada:
+          + a biblioteca consome dali até o fim do arquivo como um regist
+          +ro só. A **Importação** registra uma única **Linha rejeitada**
+          + na linha em que a aspa abre, com todo o texto restante do arq
+          +uivo como conteúdo, e mantém os **Filmes** lidos antes dela. A
+          +s linhas depois da aspa não são importadas. Isso é feito com a
+          +s opções `skip_records_with_error` e `on_skip` do `csv-parse`,
+          + que entregam o trecho consumido em vez de derrubar a leitura;
+          + o número da linha e o conteúdo são obtidos do texto original,
+          + da mesma forma que os das demais **Linhas rejeitadas**.      
+      172 
+      173  Uma linha com menos campos do que o cabeçalho é aceita quando
+           só faltam colunas opcionais no fim (por exemplo, sem o campo `
+           winner`).
+      174 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 3 lines
+      326  - grafias diferentes não são unificadas (o caso DeLuca / De Lu
+           ca);
+      327  - espaços nas pontas e espaços repetidos não separam a mesma g
+           rafia;
+      328  - separação por vírgula, " and " e ", and ";
+      329 +- "A,and B" (vírgula sem espaço) e "A AND B" (maiúsculas) vira
+          +m os **Produtores** A e B;                                    
+      330 +- "Wes Anderson" e "Andy Sand" continuam um **Produtor** cada,
+          + com o nome inteiro;                                          
+      331 +- um **Produtor** escrito "A AND B" em um **Vencedor** e "A an
+          +d B" em outro gera os **Intervalos de prêmios** de A e de B;  
+      332  - **Produtor** repetido no crédito do mesmo **Filme** não gera
+            intervalo 0;
+      333  - ordem dos itens por `previousWin` e depois por `producer`.
+      334 
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 4 lines, removed 1 line
+      346  - linha com um campo extra com conteúdo vira **Linha rejeitada
+           ** com `column_mismatch`, e as demais são importadas;
+      347  - o mesmo conjunto de **Filmes** gravado em quatro formas dá a
+            mesma resposta nos três recursos, com `GET /rejected-rows` va
+           zio: com BOM, só com CRLF, com LF e CRLF misturados, e com lin
+           has em branco no meio e no fim (vazias e só com espaços);
+      348  - nenhum valor devolvido pela API traz CR ou LF sobrando nessa
+           s quatro formas, em especial o último campo da linha e o prime
+           iro nome de coluna depois do BOM;
+      349 -- número da linha e conteúdo original corrigidos: num arquivo 
+          -com CRLF e linhas em branco antes de uma linha com problema, a
+          - **Linha rejeitada** traz o número da linha física e o conteúd
+          -o sem CR, sem LF e sem restos das linhas em branco;           
+      349 +- número da linha e conteúdo original: num arquivo com CRLF e 
+          +linhas em branco antes de uma linha com problema, a **Linha re
+          +jeitada** traz o número da linha física e o conteúdo sem CR, s
+          +em LF e sem restos das linhas em branco;                      
+      350  - um registro com problema que ocupa duas linhas (campo entre
+           aspas com quebra de linha) traz o número da linha em que começ
+           a e mantém a quebra interna no conteúdo;
+      351 +- CRLF dentro de aspas: num arquivo com CRLF, um registro com 
+          +campo entre aspas que ocupa três linhas, seguido de linhas com
+          + problema, deixa cada **Linha rejeitada** posterior com o núme
+          +ro da sua linha física; se o próprio registro de três linhas f
+          +or rejeitado, o número é o da linha em que ele começa;        
+      352 +- linhas em branco depois de uma aspa nunca fechada: com vária
+          +s linhas em branco no fim do arquivo, a `malformed_row` traz o
+          + número da linha em que a aspa abre, e o conteúdo termina no ú
+          +ltimo texto do arquivo, sem as quebras finais;                
+      353 +- linhas idênticas: três linhas iguais do mesmo **Filme**, sep
+          +aradas por outras linhas e por linhas em branco, geram duas **
+          +Linhas rejeitadas** `duplicate_movie`, cada uma com o número d
+          +a sua própria linha;                                          
+      354  - arquivo só com cabeçalho: a aplicação sobe e as listas vêm v
+           azias;
+      355  - arquivo inexistente e cabeçalho sem coluna obrigatória: a fá
+           brica rejeita.
+      356 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 3 lines, removed 1 line
+      392  - um **Produtor** repetido no crédito do mesmo **Filme** conta
+            uma vez;
+      393  - campos extras vazios são ignorados, com rejeição por `column
+           _mismatch` só quando algum campo extra tem conteúdo, e com tes
+           te do arquivo com `;` sobrando em todas as linhas (ADR-0001);
+      394  - quebras de linha LF, CRLF e mistas são aceitas com `record_d
+           elimiter` explícito, com testes de BOM, CRLF, mistura e linhas
+            em branco no meio e no fim;
+      395 -- o número da linha e o conteúdo original das **Linhas rejeita
+          -das** são corrigidos a partir do `info.lines` e do `raw` do `c
+          -sv-parse`;                                                    
+      395 +- o conteúdo original das **Linhas rejeitadas** vem do `raw` d
+          +o `csv-parse`, sem os CR e LF das pontas;                     
+      396 +- o número da linha das **Linhas rejeitadas** é 1 + a quantida
+          +de de LF no texto original antes do início do registro, com ca
+          +da registro localizado em sequência, a partir do fim do anteri
+          +or. O `info.lines` não é usado, e há testes para CRLF dentro d
+          +e aspas e para linhas em branco depois de uma aspa nunca fecha
+          +da;                                                           
+      397 +- o `and` separa **Produtores** sem diferenciar maiúsculas, só
+          + como palavra inteira e também logo após uma vírgula sem espaç
+          +o, com testes para "A,and B", "A AND B", "Wes Anderson" e "And
+          +y Sand" (ADR-0003);                                           
+      398  - a aspa nunca fechada vira uma `malformed_row` na linha em qu
+           e abre, com o texto restante como conteúdo, e os **Filmes** já
+            lidos são mantidos;
+      399  - o corpo de erro tem exatamente `statusCode`, `error` e `mess
+           age`, montado por um tratador de erros próprio;
+      400  - o cabeçalho `Allow` do 405 é `GET, HEAD`;
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      406 
+      407  Os pontos abaixo completam lacunas que nem o levantamento nem
+           a revisão cobriram. Qualquer um pode ser revisto sem afetar os
+            demais.
+      408 
+      409 +- **`and` na ponta do campo e entre hifens.** O desenvolvedor 
+          +definiu o `and` como palavra inteira e deu os casos da vírgula
+          + e das maiúsculas. Esta spec fecha a definição de palavra inte
+          +ira: delimitam o `and` o espaço em branco, a vírgula e a ponta
+          + do campo, e o hífen não delimita. Com isso um campo "and B" v
+          +ira só B, e "Rock-and-Roll" fica inteiro.                     
+      410  - **Cabeçalho com coluna de nome vazio.** O teste pedido, com
+           ponto e vírgula sobrando em todas as linhas, inclui o cabeçalh
+           o. Esta spec trata a coluna sem nome como inexistente e os cam
+           pos sob ela como campos extras, para que a regra seja uma só.
+      411  - **Linha só com espaços é linha em branco.** A opção do `csv-
+           parse` que pula linhas vazias não pula a que só tem espaços, q
+           ue viraria uma **Linha rejeitada** por `column_mismatch`; esta
+            spec a trata como linha em branco.
+      412  - **Erro inesperado responde 500 com mensagem genérica.** O de
+           senvolvedor definiu o formato do corpo; esconder a mensagem in
+           terna do erro é acréscimo desta spec, já que o tratador própri
+           o passa a responder também por esse caso.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 6 lines, removed 1 line
+      439 
+      440  - Arquivo misto é lido certo com `record_delimiter` explícito.
+            Com a detecção automática, um arquivo que começa com LF deixa
+            o CR no último campo das linhas com CRLF, e um que começa com
+            CRLF junta as linhas com LF ao registro seguinte.
+      441  - `raw` de um registro precedido por duas linhas em branco vei
+           o com restos das quebras delas no início, e `raw` de um regist
+           ro terminado em CRLF veio com o CR no fim e sem o LF.
+      442 -- `info.lines` de um registro que ocupa as linhas 6 e 7 veio 7
+          -.                                                             
+      442 +- `raw` é fiel ao texto do arquivo dentro de um campo entre as
+          +pas, inclusive nas quebras CRLF internas, o que permite locali
+          +zar o registro no texto original.                             
+      443 +- `info.lines` aponta o fim do registro, e não o início: num a
+          +rquivo com LF, um registro que ocupa as linhas 6 e 7 veio com 
+          +7.                                                            
+      444 +- `info.lines` erra com CRLF dentro de aspas: um registro que 
+          +ocupa as linhas 3 a 5 veio com 7, e o registro seguinte, de um
+          +a linha só, na linha 6, veio com 8.                           
+      445 +- O contador do erro de um registro pulado inclui as linhas em
+          + branco do fim: com a aspa nunca fechada na linha 4 e o arquiv
+          +o terminando na linha 8 depois de três linhas em branco, veio 
+          +8.                                                            
+      446 +- A localização pelo texto original deu o número certo nesses 
+          +três casos (6, 3 e 6, e 4) e num arquivo com três linhas idênt
+          +icas separadas por linhas em branco e por uma linha só com esp
+          +aços.                                                         
+      447 +- Os avisos de registro lido (`on_record`) e de registro pulad
+          +o (`on_skip`) chegam na ordem do arquivo, o que permite manter
+          + a sequência da localização entre os dois.                    
+      448  - A opção que pula linhas vazias não pula a linha só com espaç
+           os: ela chega como um registro de um campo.
+      449  - Com a leitura em listas de campos e a tolerância à quantidad
+           e de colunas ligada, os campos a mais e a menos chegam como es
+           tão. No modo de objetos por nome de coluna, os campos além do
+           cabeçalho são descartados e não dá para saber se tinham conteú
+           do.
+      450  - Um cabeçalho terminado em `;` gera uma coluna de nome vazio.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines, removed 1 line
+      449  - Com a leitura em listas de campos e a tolerância à quantidad
+           e de colunas ligada, os campos a mais e a menos chegam como es
+           tão. No modo de objetos por nome de coluna, os campos além do
+           cabeçalho são descartados e não dá para saber se tinham conteú
+           do.
+      450  - Um cabeçalho terminado em `;` gera uma coluna de nome vazio.
+      451  - Com a tolerância a aspas ligada, aspas no meio de um campo e
+            texto depois da aspa de fechamento são lidos como texto liter
+           al; sem ela, o primeiro caso derruba a leitura do arquivo inte
+           iro.
+      452 -- Uma aspa aberta no início de um campo e nunca fechada faz a 
+          -biblioteca consumir o resto do arquivo como um registro só. Co
+          -m `skip_records_with_error` e `on_skip`, os registros lidos an
+          -tes são mantidos e o trecho consumido é entregue de uma vez, c
+          -om o número da última linha do arquivo; a correção do número d
+          -a linha leva à linha em que a aspa abre.                      
+      452 +- Uma aspa aberta no início de um campo e nunca fechada faz a 
+          +biblioteca consumir o resto do arquivo como um registro só. Co
+          +m `skip_records_with_error` e `on_skip`, os registros lidos an
+          +tes são mantidos e o trecho consumido é entregue de uma vez, c
+          +om o número da última linha do arquivo.                       
+      453 +- Uma aspa aberta no início de um campo, com outra aspa mais a
+          +diante no arquivo, não gera erro: a biblioteca fecha o campo n
+          +a segunda aspa. Num arquivo com a aspa aberta na linha 2 e out
+          +ra aspa na linha 4, as linhas 2 a 4 vieram como um registro só
+          +, com o ano da linha 2, um título que atravessa as três linhas
+          + e os demais campos da linha 4.                               
+      454 
+      455  ### Comportamento do Fastify conferido por script
+      456 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      424  - "Michael DeLuca" (2008) e "Michael De Luca" (2015) são dois
+           **Produtores** com uma **Vitória** cada (ADR-0003).
+      425  - Os intervalos podem ter sido calculados sem as **Linhas reje
+           itadas**; quem consome a API confere em `GET /rejected-rows` (
+           ADR-0001).
+      426  - Uma aspa aberta no início de um campo e nunca fechada leva j
+           unto todas as linhas seguintes do arquivo, que aparecem em uma
+            única **Linha rejeitada**.
+      427 +- Se houver outra aspa mais adiante no arquivo, uma aspa abert
+          +a pode juntar linhas em um único **Filme**, sem gerar **Linha 
+          +rejeitada**.                                                  
+      428 
+      429  ### Fatos do arquivo oficial, conferidos por script
+      430 
+
+⏺ Update(docs/adr/0003-produtor-identificado-pela-grafia-exata.md)
+  ⎿  Added 1 line, removed 1 line
+      2 
+      3  O arquivo fornecido tem a mesma pessoa com grafias diferentes: "
+         Michael DeLuca" vence em 2008 e "Michael De Luca" em 2015. Decid
+         imos comparar nomes de forma exata, removendo apenas espaços nas
+          pontas e espaços repetidos, porque o CSV é a fonte de verdade e
+          qualquer unificação seria um palpite nosso sobre os dados. Com
+         isso, DeLuca e De Luca são dois produtores com uma vitória cada,
+          e não um produtor com intervalo 7.
+      4 
+      5 -A separação dos produtores de um filme é sempre por vírgula e po
+        -r " and ", sem lista de exceções. Limitação conhecida: "Sid and 
+        -Marty Krofft" vira "Sid" e "Marty Krofft".                      
+      5 +A separação dos produtores de um filme é sempre por vírgula e pe
+        +la palavra "and", sem lista de exceções. O "and" separa sem dife
+        +renciar maiúsculas e só como palavra inteira, inclusive logo apó
+        +s uma vírgula sem espaço: "A,and B" e "A AND B" viram A e B, enq
+        +uanto "Wes Anderson" e "Andy Sand" não são separados. Limitação 
+        +conhecida: "Sid and Marty Krofft" vira "Sid" e "Marty Krofft".  
+      6 
+      7  ## Opções consideradas
+      8 
+
+⏺ Update(docs/adr/0001-linha-invalida-e-pulada-e-registrada.md)
+  ⎿  Added 1 line, removed 1 line
+      2 
+      3  O enunciado não diz se uma linha com erro deve interromper a imp
+         ortação. Decidimos que a importação pula a linha, continua com a
+         s demais e guarda uma linha rejeitada (número da linha, conteúdo
+          original e motivo) no log e no banco, legível em `GET /rejected
+         -rows`. Preferimos manter a aplicação no ar com os dados válidos
+          a recusar um arquivo inteiro por causa de uma linha.
+      4 
+      5 -Uma linha é inválida quando o ano não é um inteiro positivo, o t
+        -ítulo está vazio, não sobra nenhum produtor após a separação, fa
+        -ltam colunas ou sobra algum campo com conteúdo além das colunas 
+        -do cabeçalho. Campos vazios sobrando no fim da linha são ignorad
+        -os, como no arquivo que traz um ponto e vírgula a mais em todas 
+        -as linhas; já um campo sobrando com conteúdo indica campos deslo
+        -cados, e a linha é rejeitada. Estúdio vazio é aceito. `winner` m
+        -arca vencedor quando vale `yes`, sem diferenciar maiúsculas e ig
+        -norando espaços em volta (`Yes`, `YES` e ` yes ` também valem); 
+        -qualquer outro valor, campo vazio ou coluna ausente é lido como 
+        -não vencedor.                                                   
+      5 +Uma linha é inválida quando o ano não é um inteiro positivo, o t
+        +ítulo está vazio, não sobra nenhum produtor após a separação, fa
+        +ltam colunas obrigatórias ou sobra algum campo com conteúdo além
+        + das colunas do cabeçalho. Campos vazios sobrando no fim da linh
+        +a são ignorados, como no arquivo que traz um ponto e vírgula a m
+        +ais em todas as linhas; já um campo sobrando com conteúdo indica
+        + campos deslocados, e a linha é rejeitada. Estúdio vazio é aceit
+        +o. `winner` marca vencedor quando vale `yes`, sem diferenciar ma
+        +iúsculas e ignorando espaços em volta (`Yes`, `YES` e ` yes ` ta
+        +mbém valem); qualquer outro valor, campo vazio ou coluna ausente
+        + é lido como não vencedor.                                      
+      6 
+      7  Falha no arquivo inteiro é outro caso: arquivo ausente, ilegível
+          ou sem uma coluna obrigatória no cabeçalho impede a aplicação d
+         e iniciar, porque não há linha a pular.
+      8 
+
+⏺ Falta só um ajuste de formatação num item da lista de Produtores e uma última
+  conferência das menções a info.lines.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines, removed 1 line
+      153    - Só separa como palavra inteira: precisa ter, de cada lado,
+            um espaço em branco, uma vírgula ou a ponta do campo. A vírgu
+           la conta mesmo sem espaço depois dela.
+      154    - "A and B", "A AND B", "A, and B" e "A,and B" viram A e B.
+      155    - "Wes Anderson" e "Andy Sand" não são separados, porque o `
+           and` está dentro de uma palavra. "Rock-and-Roll" também não, p
+           orque hífen não delimita.
+      156 -  - Cada pedaço tem os espaços das pontas removidos e os espaç
+          -os repetidos reduzidos a um; pedaços vazios são descartados (é
+          - o que resolve ", and " e ",and "). Não há lista de exceções. 
+          -  - Um nome repetido no mesmo campo conta uma vez, na primeira
+          - posição em que aparece. Depois disso precisa sobrar ao menos 
+          -um **Produtor**.                                              
+      156 +  - Cada pedaço tem os espaços das pontas removidos e os espaç
+          +os repetidos reduzidos a um; pedaços vazios são descartados (é
+          + o que resolve ", and " e ",and "). Não há lista de exceções. 
+      157 +  - Um nome repetido no mesmo campo conta uma vez, na primeira
+          + posição em que aparece. Depois disso precisa sobrar ao menos 
+          +um **Produtor**.                                              
+      158  - **Estúdios**: separados só por vírgula, com espaços das pont
+           as removidos e pedaços vazios descartados. Campo vazio ou colu
+           na ausente resulta em lista vazia.
+      159  - **Vencedor**: `yes`, sem diferenciar maiúsculas e ignorando
+           espaços em volta, marca **Vencedor** (ADR-0001). Qualquer outr
+           o valor, campo vazio ou coluna ausente significa não **Vencedo
+           r**.
+      160 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      445  - `info.lines` aponta o fim do registro, e não o início: num a
+           rquivo com LF, um registro que ocupa as linhas 6 e 7 veio com
+           7.
+      446  - `info.lines` erra com CRLF dentro de aspas: um registro que
+           ocupa as linhas 3 a 5 veio com 7, e o registro seguinte, de um
+           a linha só, na linha 6, veio com 8.
+      447  - O contador do erro de um registro pulado inclui as linhas em
+            branco do fim: com a aspa nunca fechada na linha 4 e o arquiv
+           o terminando na linha 8 depois de três linhas em branco, veio
+           8.
+      448 -- A localização pelo texto original deu o número certo nesses 
+          -três casos (6, 3 e 6, e 4) e num arquivo com três linhas idênt
+          -icas separadas por linhas em branco e por uma linha só com esp
+          -aços.                                                         
+      448 +- A localização pelo texto original deu o número certo nos doi
+          +s casos em que o contador erra (3 e 6 no primeiro, 4 no segund
+          +o) e num arquivo com três linhas idênticas separadas por linha
+          +s em branco e por uma linha só com espaços.                   
+      449  - Os avisos de registro lido (`on_record`) e de registro pulad
+           o (`on_skip`) chegam na ordem do arquivo, o que permite manter
+            a sequência da localização entre os dois.
+      450  - A opção que pula linhas vazias não pula a linha só com espaç
+           os: ela chega como um registro de um campo.
+      451  - Com a leitura em listas de campos e a tolerância à quantidad
+           e de colunas ligada, os campos a mais e a menos chegam como es
+           tão. No modo de objetos por nome de coluna, os campos além do
+           cabeçalho são descartados e não dá para saber se tinham conteú
+           do.
+
+⏺ As correções estão na spec e nos dois ADRs; nada foi implementado. Antes de
+  escrever, conferi os dois temas com scripts no csv-parse 7.0.3: os dois erros
+  do info.lines que você apontou se reproduzem, e a localização pelo texto
+  original dá o número certo em ambos.
+
+  O que mudou
+
+  spec.md (.scratch/api-golden-raspberry/spec.md)
+
+  - História de usuário 17: agora fala da palavra "and" com qualquer combinação
+    de maiúsculas e só como palavra inteira, sem partir nomes como "Wes
+    Anderson".
+  - Regras por linha, Produtores: o and separa sem diferenciar maiúsculas e só
+    como palavra inteira, inclusive logo após vírgula sem espaço. Os quatro
+    exemplos seus estão no texto.
+  - Linhas rejeitadas, número da linha: é 1 + a quantidade de LF no texto
+    original antes do início do registro, com cada registro localizado em
+    sequência a partir do fim do anterior. A spec diz que o info.lines não é
+    usado e por quê.
+  - Trechos que citavam info.lines: corrigidos os quatro (regra, parágrafo da
+    malformed_row, lista de decisões confirmadas e notas do csv-parse). As notas
+    trazem os valores errados que o contador devolveu em cada caso.
+  - Testes novos de Produtores: "A,and B" e "A AND B" viram A e B; "Wes
+    Anderson" e "Andy Sand" ficam inteiros; um par escrito "A AND B" num
+    Vencedor e "A and B" em outro gera os intervalos de A e de B.
+  - Testes novos de número da linha: CRLF dentro de aspas e linhas em branco
+    depois de uma aspa nunca fechada. Acrescentei um terceiro, de linhas
+    idênticas do mesmo Filme, porque é o caso que a localização em sequência
+    existe para resolver.
+  - Limitações conhecidas: entrou a frase sobre a aspa aberta com outra aspa
+    mais adiante, que junta linhas em um único Filme sem gerar Linha rejeitada.
+    O script confirmou o comportamento.
+  - Decisões confirmadas: as duas correções passaram para essa lista.
+
+  ADR-0003 (docs/adr/0003-produtor-identificado-pela-grafia-exata.md)
+
+  - A separação passa a ser por vírgula e pela palavra "and", sem diferenciar
+    maiúsculas, só como palavra inteira e também logo após vírgula sem espaço,
+    com os quatro exemplos.
+
+  ADR-0001 (docs/adr/0001-linha-invalida-e-pulada-e-registrada.md)
+
+  - "faltam colunas" virou "faltam colunas obrigatórias".
+
+  Um ponto que completei
+
+  Você definiu o and como palavra inteira e deu os casos da vírgula e das
+  maiúsculas. Para fechar a definição, a spec diz que delimitam o and o espaço
+  em branco, a vírgula e a ponta do campo, e que o hífen não delimita. Assim um
+  campo "and B" vira só B, e "Rock-and-Roll" fica inteiro. Está na seção "sem
+  pergunta ao desenvolvedor".
+
+  Com a regra nova, o arquivo oficial dá o mesmo resultado: nenhuma linha muda
+  de separação e continuam 359 Produtores distintos.
+
+❯ Aceito a definição de palavra inteira do and.
+
+  /grill-with-docs
+
+  Usar Clean Architecture leve neste projeto, com domain, application,
+  infrastructure e http. Dependências apontando para o domínio. Questione essa
+  escolha, registre a decisão em um novo ADR e alinhe a spec. Não implemente
+  nada.
+
+⏺ Skill(grilling)
+  ⎿  Loaded skill
+
+⏺ Skill(domain-modeling)
+  ⎿  Loaded skill
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Removed 1 line
+      407 
+      408  Os pontos abaixo completam lacunas que nem o levantamento nem
+           a revisão cobriram. Qualquer um pode ser revisto sem afetar os
+            demais.
+      409 
+      410 -- **`and` na ponta do campo e entre hifens.** O desenvolvedor 
+          -definiu o `and` como palavra inteira e deu os casos da vírgula
+          - e das maiúsculas. Esta spec fecha a definição de palavra inte
+          -ira: delimitam o `and` o espaço em branco, a vírgula e a ponta
+          - do campo, e o hífen não delimita. Com isso um campo "and B" v
+          -ira só B, e "Rock-and-Roll" fica inteiro.                     
+      410  - **Cabeçalho com coluna de nome vazio.** O teste pedido, com
+           ponto e vírgula sobrando em todas as linhas, inclui o cabeçalh
+           o. Esta spec trata a coluna sem nome como inexistente e os cam
+           pos sob ela como campos extras, para que a regra seja uma só.
+      411  - **Linha só com espaços é linha em branco.** A opção do `csv-
+           parse` que pula linhas vazias não pula a que só tem espaços, q
+           ue viraria uma **Linha rejeitada** por `column_mismatch`; esta
+            spec a trata como linha em branco.
+      412  - **Erro inesperado responde 500 com mensagem genérica.** O de
+           senvolvedor definiu o formato do corpo; esconder a mensagem in
+           terna do erro é acréscimo desta spec, já que o tratador própri
+           o passa a responder também por esse caso.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      396  - o conteúdo original das **Linhas rejeitadas** vem do `raw` d
+           o `csv-parse`, sem os CR e LF das pontas;
+      397  - o número da linha das **Linhas rejeitadas** é 1 + a quantida
+           de de LF no texto original antes do início do registro, com ca
+           da registro localizado em sequência, a partir do fim do anteri
+           or. O `info.lines` não é usado, e há testes para CRLF dentro d
+           e aspas e para linhas em branco depois de uma aspa nunca fecha
+           da;
+      398  - o `and` separa **Produtores** sem diferenciar maiúsculas, só
+            como palavra inteira e também logo após uma vírgula sem espaç
+           o, com testes para "A,and B", "A AND B", "Wes Anderson" e "And
+           y Sand" (ADR-0003);
+      399 +- palavra inteira quer dizer: delimitam o `and` o espaço em br
+          +anco, a vírgula e a ponta do campo, e o hífen não delimita. Um
+          + campo "and B" vira só B, e "Rock-and-Roll" fica inteiro (ADR-
+          +0003);                                                        
+      400  - a aspa nunca fechada vira uma `malformed_row` na linha em qu
+           e abre, com o texto restante como conteúdo, e os **Filmes** já
+            lidos são mantidos;
+      401  - o corpo de erro tem exatamente `statusCode`, `error` e `mess
+           age`, montado por um tratador de erros próprio;
+      402  - o cabeçalho `Allow` do 405 é `GET, HEAD`;
+
+⏺ Update(docs/adr/0003-produtor-identificado-pela-grafia-exata.md)
+  ⎿  Added 1 line, removed 1 line
+      2 
+      3  O arquivo fornecido tem a mesma pessoa com grafias diferentes: "
+         Michael DeLuca" vence em 2008 e "Michael De Luca" em 2015. Decid
+         imos comparar nomes de forma exata, removendo apenas espaços nas
+          pontas e espaços repetidos, porque o CSV é a fonte de verdade e
+          qualquer unificação seria um palpite nosso sobre os dados. Com
+         isso, DeLuca e De Luca são dois produtores com uma vitória cada,
+          e não um produtor com intervalo 7.
+      4 
+      5 -A separação dos produtores de um filme é sempre por vírgula e pe
+        -la palavra "and", sem lista de exceções. O "and" separa sem dife
+        -renciar maiúsculas e só como palavra inteira, inclusive logo apó
+        -s uma vírgula sem espaço: "A,and B" e "A AND B" viram A e B, enq
+        -uanto "Wes Anderson" e "Andy Sand" não são separados. Limitação 
+        -conhecida: "Sid and Marty Krofft" vira "Sid" e "Marty Krofft".  
+      5 +A separação dos produtores de um filme é sempre por vírgula e pe
+        +la palavra "and", sem lista de exceções. O "and" separa sem dife
+        +renciar maiúsculas e só como palavra inteira, inclusive logo apó
+        +s uma vírgula sem espaço: "A,and B" e "A AND B" viram A e B, enq
+        +uanto "Wes Anderson" e "Andy Sand" não são separados. Delimitam 
+        +a palavra o espaço em branco, a vírgula e a ponta do campo; o hí
+        +fen não delimita, e "Rock-and-Roll" fica inteiro. Limitação conh
+        +ecida: "Sid and Marty Krofft" vira "Sid" e "Marty Krofft".      
+      6 
+      7  ## Opções consideradas
+      8 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ A definição de palavra inteira do and foi para o ADR-0003; a regra de lint do
+  Biome 2.6 para barrar imports entre camadas já está confirmada. Agora começo
+  as quatro decisões independentes da rodada 1. · summary
+
+⏺ Answered Claude's questions:
+  ⎿  · Q1 — Por que adotar as camadas? Os dois ganhos clássicos da Clean
+     Architecture não se aplicam aqui: o enunciado só permite testes de
+     integração (o domínio não será testado isolado) e o banco é SQLite em
+     memória por exigência (nunca será trocado), então cada porta terá uma única
+     implementação. O que sobra é legibilidade: o revisor reconhece o mapa e lê
+     as regras de negócio sem Fastify nem SQL por perto. Adoto por esse motivo
+     e uso-o como critério de "leve": só entra o que ajuda a leitura? → Sim,
+     pela legibilidade (Recomendado)
+     · Q2 — Como dividir a Importação entre as camadas? Hoje a spec tem um
+     módulo só, que lê o CSV e aplica as regras. Proponho: a leitura do arquivo
+     (csv-parse, cabeçalho, número da linha, conteúdo original e as rejeições
+     malformed_row e column_mismatch) fica em infrastructure; as regras por
+     linha (ano, título, separação de Produtores, yes, Filmes repetidos) viram
+     funções puras em domain; um caso de uso em application liga leitor, regras
+     e repositório. Serve? → Dividir assim (Recomendado)
+     · Q3 — Onde ficam as portas? Para application não importar infrastructure,
+     ela declara o que precisa e a infrastructure implementa. Proponho duas
+     portas, declaradas em application como tipos TypeScript simples (sem
+     classes abstratas): o repositório (gravar a Importação, listar Filmes,
+     listar Vitórias, listar Linhas rejeitadas) e o leitor de linhas do CSV.
+     Domain não declara porta nenhuma: só tipos e funções puras. Serve? → Duas
+     portas em application (Recomendado)
+     · Q4 — Onde fica a fábrica da aplicação? Você listou quatro camadas, mas a
+     fábrica (o ponto único dos testes) precisa importar infrastructure,
+     application e http para montar tudo, e não cabe em nenhuma das quatro sem
+     quebrar a regra de dependência. Proponho um quinto lugar, fora das camadas:
+     a raiz de composição, com a fábrica e o ponto de entrada, única autorizada
+     a importar todas as outras. Serve? → Raiz de composição à parte
+     (Recomendado)
+
+⏺ Rodada 2 — as decisões que dependiam das respostas anteriores.
+⏺ Answered Claude's questions:
+  ⎿  · Q5 — Toda rota passa por um caso de uso? Dois recursos têm trabalho de
+     verdade: a Importação (leitor, regras, repositório) e os Intervalos de
+     prêmios (listar Vitórias e calcular). Já GET /movies e GET /rejected-rows
+     só repassam a consulta ao repositório; um caso de uso ali seria uma função
+     de uma linha. Pelo critério da Q1 (só entra o que ajuda a leitura),
+     proponho casos de uso só onde há orquestração, com as duas rotas de
+     listagem chamando a porta do repositório diretamente. Serve? → Só onde há
+     orquestração (Recomendado)
+     · Q6 — Qual o estilo do código dentro das camadas? Proponho o mais simples
+     que mantém a regra de dependência: Filme, Vitória, Intervalo de prêmios e
+     Linha rejeitada como tipos simples e imutáveis; regras como funções puras;
+     casos de uso como funções que recebem as portas por parâmetro; montagem
+     manual na raiz de composição. Sem classes de entidade, sem objetos de
+     valor, sem contêiner de injeção de dependência e sem conversores quando o
+     formato da resposta é igual ao do domínio. Serve? → Funções e tipos simples
+     (Recomendado)
+     · Q7 — Como garantir a regra de dependência? Conferi que o Biome 2.6, que
+     já é o lint do projeto, consegue reprovar um import proibido por pasta (por
+     exemplo, domain importando infrastructure, ou application importando
+     http). Proponho configurar essa regra e deixá-la rodar no CI junto com o
+     lint: domain não importa nenhuma outra camada nem bibliotecas; application
+     importa só domain; infrastructure e http importam application e domain, e
+     não se importam entre si. Serve? → Regra de lint no CI (Recomendado)
+     · Q8 — Quem escreve no log? A Importação precisa registrar cada Linha
+     rejeitada, o resumo final e o aviso de cabeçalho sem a coluna winner, mas
+     escrever no log é entrada e saída, e o registrador é o do Fastify. Proponho
+     que o caso de uso de Importação não escreva nada: ele devolve o resultado
+     (quantidade de Filmes, Linhas rejeitadas e os avisos do leitor) e a raiz de
+     composição escreve no log a partir dele. Serve? → Caso de uso devolve,
+     raiz registra (Recomendado)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Todas as oito respostas ficaram na recomendação e não sobrou ramo aberto.
+  Estou escrevendo o ADR-0005 e alinhando a spec.
+
+⏺ Write(docs/adr/0005-clean-architecture-leve-pela-legibilidade.md)
+  ⎿  Wrote 34 lines to
+     docs/adr/0005-clean-architecture-leve-pela-legibilidade.md
+      1 # Clean Architecture leve em quatro camadas, adotada pela legibil
+        idade
+      2
+      3 O projeto é pequeno: três recursos de leitura, uma importação e u
+        m cálculo. Decidimos mesmo assim organizá-lo em quatro camadas, `
+        domain`, `application`, `infrastructure` e `http`, com as dependê
+        ncias apontando para o domínio. O motivo é legibilidade: quem rev
+        isa reconhece o mapa de imediato e lê as regras de negócio sem Fa
+        stify, SQL nem `csv-parse` por perto.
+      4
+     … +30 lines (ctrl+o to expand)
+
+  Made 1 scratchpad edit +43, ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      2 
+      3  Status: ready-for-agent
+      4 
+      5 -Esta spec descreve a API inteira pedida na avaliação de back-end
+        -. O repositório ainda não tem código: tem o enunciado em PDF, o 
+        -arquivo CSV oficial, o `GLOSSARY.md` e quatro ADRs em `docs/adr/
+        -`. Os termos em negrito são os do glossário e devem ser usados c
+        -om o mesmo sentido no código (em inglês) e na documentação (em p
+        -ortuguês).                                                      
+      5 +Esta spec descreve a API inteira pedida na avaliação de back-end
+        +. O repositório ainda não tem código: tem o enunciado em PDF, o 
+        +arquivo CSV oficial, o `GLOSSARY.md` e cinco ADRs em `docs/adr/`
+        +. Os termos em negrito são os do glossário e devem ser usados co
+        +m o mesmo sentido no código (em inglês) e na documentação (em po
+        +rtuguês).                                                       
+      6 
+      7  ## Problem Statement
+      8 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      109  - Node 24 ou superior, com TypeScript executado direto pelo No
+           de, sem etapa de build (ADR-0004). Isso restringe o código à s
+           intaxe que o Node consegue apagar: sem `enum`, sem `namespace`
+           , sem propriedades declaradas nos parâmetros do construtor, e
+           com a extensão `.ts` escrita nos imports. A checagem de tipos
+           roda à parte, sem emitir arquivos, com as opções do compilador
+            que reprovam essa sintaxe.
+      110  - Módulos ES. A versão mínima do Node fica declarada no manife
+           sto do pacote.
+      111  - Dependências de execução: Fastify (HTTP), `csv-parse` (leitu
+           ra do CSV) e os plugins do Fastify para OpenAPI. O banco é o `
+           node:sqlite`, que acompanha o Node.
+      112 -- Dependências de desenvolvimento: TypeScript (só para checar 
+          -tipos) e Biome (lint e formatação). Os testes usam o executor 
+          -embutido `node:test` com `node:assert`.                       
+      112 +- Dependências de desenvolvimento: TypeScript (só para checar 
+          +tipos) e Biome (lint, formatação e a regra de dependência entr
+          +e camadas). Os testes usam o executor embutido `node:test` com
+          + `node:assert`.                                               
+      113  - Código, identificadores e contrato da API em inglês; README,
+            ADRs, glossário e esta spec em português.
+      114 
+      115  ### Arquitetura em camadas (ADR-0005)
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      164 
+      165  - Separador `;`, codificação UTF-8 (marca BOM tolerada), campo
+           s entre aspas aceitos.
+      166  - Quebras de linha: LF, CRLF e a mistura das duas no mesmo arq
+           uivo. As duas são declaradas de forma explícita na opção `reco
+           rd_delimiter` do `csv-parse`, em vez de deixar a biblioteca de
+           tectar. A detecção automática adota a primeira quebra que enco
+           ntra no arquivo e lê errado as demais: num arquivo misto, deix
+           a um CR grudado no último campo ou junta duas linhas em um reg
+           istro só. Um CR sozinho não é quebra de linha.
+      167 -- Os registros são lidos como listas de campos, e a **Importaç
+          -ão** associa cada campo à coluna pelo cabeçalho. O modo em que
+          - a biblioteca devolve objetos por nome de coluna não serve, po
+          -rque ele descarta os campos que passam do fim do cabeçalho e a
+          - regra dos campos extras precisa vê-los.                      
+      167 +- Os registros são lidos como listas de campos, e o leitor de 
+          +CSV associa cada campo à coluna pelo cabeçalho. O modo em que 
+          +a biblioteca devolve objetos por nome de coluna não serve, por
+          +que ele descarta os campos que passam do fim do cabeçalho e a 
+          +regra dos campos extras precisa vê-los.                       
+      168  - A primeira linha é o cabeçalho. As colunas são localizadas p
+           elo nome, sem depender da ordem; a comparação dos nomes ignora
+            maiúsculas e espaços nas pontas.
+      169  - Colunas obrigatórias: `year`, `title` e `producers`. `studio
+           s` e `winner` são opcionais.
+      170  - Cabeçalho sem a coluna `winner` não impede a aplicação de su
+           bir, mas a **Importação** registra um aviso no log, uma vez, d
+           izendo que a coluna não foi encontrada e que nenhum **Filme**
+           será **Vencedor**. Sem ela todas as listas de intervalos vêm v
+           azias, e o aviso é o que diferencia um arquivo sem **Vencedore
+           s** de um cabeçalho com o nome da coluna errado.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      220  - Cada **Linha rejeitada** guarda o número da linha no arquivo
+           , o conteúdo original e o motivo.
+      221  - O número é o da linha física, contando o cabeçalho como linh
+           a 1 e contando as linhas em branco. Para um registro que ocupa
+            várias linhas (campo entre aspas com quebra de linha), vale a
+            linha em que ele começa.
+      222  - O conteúdo original é o texto do registro como está no arqui
+           vo, sem a quebra de linha final e sem nada das linhas em branc
+           o que vêm antes dele. Quebras de linha dentro de um campo entr
+           e aspas fazem parte do conteúdo e são mantidas.
+      223 -- O `csv-parse` não entrega esses dois valores prontos. A **Im
+          -portação** guarda o texto original do arquivo e obtém os dois 
+          -a partir dele:                                                
+      223 +- O `csv-parse` não entrega esses dois valores prontos. O leit
+          +or de CSV guarda o texto original do arquivo e obtém os dois a
+          + partir dele, para todas as linhas lidas e não só para as que 
+          +ele mesmo rejeita, porque o domínio precisa deles para montar 
+          +as **Linhas rejeitadas** pelas regras de negócio:             
+      224    - **Conteúdo**: o texto bruto do registro (`raw`) pode começ
+           ar com restos das quebras das linhas em branco anteriores e te
+           rminar com a quebra do próprio registro, inteira ou só o CR. O
+            conteúdo é esse texto sem os CR e LF do início e do fim.
+      225    - **Número da linha**: o conteúdo é localizado no texto orig
+           inal, e o número é 1 + a quantidade de LF que existem antes do
+            início do registro.
+      226    - **Localização em sequência**: a busca de cada registro com
+           eça onde terminou o anterior, na ordem do arquivo. Entram na s
+           equência todos os registros que a biblioteca entrega: os que v
+           iram **Filme**, os que serão rejeitados, as linhas só com espa
+           ços e os registros que ela pula por erro. É a sequência que dá
+            o número certo quando o arquivo tem linhas idênticas, como as
+            de um **Filme** repetido.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      310 
+      311  - README em português: pré-requisitos, como instalar, como rod
+           ar, como trocar o arquivo CSV e a porta, como rodar os testes
+           de integração, os três recursos com exemplos, as limitações co
+           nhecidas e os links para o glossário, os ADRs, esta spec e o r
+           egistro de IA.
+      312  - Scripts no manifesto do pacote para iniciar, testar, checar
+           tipos e rodar o lint.
+      313 -- CI no GitHub Actions rodando lint, checagem de tipos e teste
+          -s em Node 24, a cada envio e a cada pull request.             
+      313 +- CI no GitHub Actions rodando lint, checagem de tipos e teste
+          +s em Node 24, a cada envio e a cada pull request. O lint inclu
+          +i a regra de dependência entre camadas, de modo que um import 
+          +proibido reprova o CI.                                        
+      314  - Registro de IA em `docs/interacoes-chats/`, em duas partes c
+           om responsáveis diferentes:
+      315    - o histórico completo das conversas é exportado pelo desenv
+           olvedor, que coloca os arquivos nessa pasta. O agente não cria
+           , não reconstrói e não edita esses arquivos;
+      316    - o resumo é escrito pelo agente, na mesma pasta: as decisõe
+           s tomadas, as skills usadas e em qual conversa exportada cada
+           etapa está. Ele se baseia nas conversas que já estiverem na pa
+           sta, nesta spec e nos ADRs, e diz quais conversas ainda não ti
+           nham sido exportadas quando foi escrito.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines
+      328 
+      329  As falhas de arquivo são verificadas no mesmo ponto: a fábrica
+            rejeita.
+      330 
+      331 +A divisão em camadas não muda o ponto de teste. Os testes impo
+          +rtam só a fábrica, na raiz de composição, e nunca uma camada d
+          +iretamente: nem as funções do domínio, nem os casos de uso, ne
+          +m o repositório. A regra de dependência é verificada pelo lint
+          +, e não por teste.                                            
+      332 +                                                              
+      333  O que vai só para o log também fica sem teste automatizado: o
+           aviso de cada **Linha rejeitada**, o resumo da **Importação**
+           e o aviso de cabeçalho sem a coluna `winner`.
+      334 
+      335  O ponto de entrada (leitura de `MOVIES_CSV_PATH` e `PORT`, abe
+           rtura da porta, código de saída) não tem teste automatizado. F
+           oi uma escolha consciente para manter um só ponto de teste; po
+           r isso ele deve conter o mínimo de lógica.
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 2 lines
+      101  59. Como revisor de código, quero que as regras de negócio est
+           ejam em um lugar só, para lê-las sem percorrer strings de SQL.
+      102  60. Como revisor de código, quero que lint, checagem de tipos
+           e testes rodem em CI a cada envio, para confiar que o que está
+            no repositório passa.
+      103  61. Como avaliador, quero encontrar no repositório o histórico
+            das interações com o agente de IA e um resumo delas, para ava
+           liar como a IA foi usada.
+      104 +62. Como revisor de código, quero o código organizado em camad
+          +as conhecidas, com as dependências apontando para o domínio, p
+          +ara saber onde estão as regras, os casos de uso, o banco e o H
+          +TTP sem ler tudo.                                             
+      105 +63. Como revisor de código, quero que um import que quebre a r
+          +egra de dependência entre camadas reprove o lint, para que a o
+          +rganização não dependa de disciplina.                         
+      106 
+      107  ## Implementation Decisions
+      108 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line
+      415  - Imagem Docker e implantação em qualquer ambiente.
+      416  - Testes unitários, por exigência do enunciado, e teste automa
+           tizado do ponto de entrada.
+      417  - Cache da resposta dos **Intervalos de prêmios**.
+      418 +- Segunda implementação de qualquer porta, contêiner de injeçã
+          +o de dependência, classes de entidade, objetos de valor, porta
+          + de log e teste de arquitetura (ADR-0005).                    
+      419  - Criação do repositório público no GitHub e envio do código.
+           O `gh` não está instalado na máquina e a conta é do desenvolve
+           dor; é um passo manual dele, depois da implementação.
+      420  - Exportação das conversas com o agente para `docs/interacoes-
+           chats/`. É feita pelo desenvolvedor; ao agente cabe só o resum
+           o.
+      421 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 9 lines
+      438  - o corpo de erro tem exatamente `statusCode`, `error` e `mess
+           age`, montado por um tratador de erros próprio;
+      439  - o cabeçalho `Allow` do 405 é `GET, HEAD`;
+      440  - a **Importação** registra um aviso no log quando o cabeçalho
+            não tem a coluna `winner`;
+      441 +- Clean Architecture leve em quatro camadas, `domain`, `applic
+          +ation`, `infrastructure` e `http`, com as dependências apontan
+          +do para o domínio, adotada pela legibilidade (ADR-0005). O que
+          +stionamento fechou oito pontos:                               
+      442 +  - o motivo é legibilidade para o revisor, e não teste isolad
+          +o nem troca de banco;                                         
+      443 +  - a leitura do CSV fica em `infrastructure`, as regras por l
+          +inha em `domain`, e um caso de uso em `application` liga leito
+          +r, regras e repositório;                                      
+      444 +  - há duas portas, o repositório e o leitor de CSV, declarada
+          +s em `application` como tipos TypeScript;                     
+      445 +  - a fábrica e o ponto de entrada ficam numa raiz de composiç
+          +ão fora das quatro camadas;                                   
+      446 +  - caso de uso só onde há orquestração; as rotas de listagem 
+          +chamam a porta do repositório diretamente;                    
+      447 +  - funções e tipos simples, com injeção por parâmetro, sem cl
+          +asses de entidade, objetos de valor nem contêiner;            
+      448 +  - a regra de dependência é verificada por uma regra de lint 
+          +do Biome, no CI;                                              
+      449 +  - os casos de uso não escrevem no log: devolvem o resultado,
+          + e a raiz de composição registra;                             
+      450  - o README traz o link para esta spec;
+      451  - o desenvolvedor exporta as conversas com o agente, e o agent
+           e escreve só o resumo.
+      452 
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 7 lines
+      509  - Verbo não suportado em rota existente responde 404, e não 40
+           5.
+      510  - Um erro lançado dentro da rota responde 500 com a mensagem i
+           nterna do erro em `message`.
+      511 
+      512 +### Comportamento do Biome conferido por script               
+      513 +                                                              
+      514 +Conferido na versão 2.6.12, num projeto de teste com as quatro
+          + pastas.                                                      
+      515 +                                                              
+      516 +- A regra `noRestrictedImports`, com padrões de caminho, aplic
+          +ada por pasta na seção de exceções da configuração, reprovou u
+          +m import de `infrastructure` feito a partir de `domain` e outr
+          +o feito a partir de `application`, e deixou passar os imports 
+          +permitidos.                                                   
+      517 +- A mesma regra aceita nomes de pacote e o prefixo `node:` nos
+          + padrões, o que permite barrar bibliotecas e módulos do Node d
+          +entro de `domain`.                                            
+      518 +                                                              
+      519  ### A confirmar na implementação
+      520 
+      521  - O `node:sqlite` pode emitir um aviso de recurso experimental
+            conforme a versão do Node. O aviso não deve ser suprimido de
+           forma global; se aparecer, o README o menciona.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(.scratch/api-golden-raspberry/spec.md)
+  ⎿  Added 1 line, removed 1 line
+      514  Conferido na versão 2.6.12, num projeto de teste com as quatro
+            pastas.
+      515 
+      516  - A regra `noRestrictedImports`, com padrões de caminho, aplic
+           ada por pasta na seção de exceções da configuração, reprovou u
+           m import de `infrastructure` feito a partir de `domain` e outr
+           o feito a partir de `application`, e deixou passar os imports
+           permitidos.
+      517 -- A mesma regra aceita nomes de pacote e o prefixo `node:` nos
+          - padrões, o que permite barrar bibliotecas e módulos do Node d
+          -entro de `domain`.                                            
+      517 +- A mesma regra, com nomes de pacote e o prefixo `node:` nos p
+          +adrões, reprovou imports de `node:fs`, `fastify` e `csv-parse/
+          +sync` dentro de `domain`, e deixou `http` importar `domain`, `
+          +application` e `fastify`.                                     
+      518 
+      519  ### A confirmar na implementação
+      520 
+
+⏺ A escolha foi questionada em duas rodadas (oito perguntas), registrada no
+  ADR-0005 e alinhada na spec. Nada foi implementado. A definição de palavra
+  inteira do and também passou para as decisões confirmadas, na spec e no
+  ADR-0003.
+
+  O que o questionamento fechou
+
+  O ponto mais forte contra a escolha era este: os dois ganhos clássicos da
+  Clean Architecture não valem aqui. O enunciado só permite testes de
+  integração, e o banco é SQLite em memória por exigência, então cada porta terá
+  uma única implementação. Você manteve a escolha pelo motivo que sobra, a
+  legibilidade para o revisor, e esse motivo virou o critério de "leve": só
+  entra o que ajuda a leitura.
+
+  ┌─────┬────────────────────────────────────────────────────────────────────┐
+  │  #  │                              Decisão                               │
+  ├─────┼────────────────────────────────────────────────────────────────────┤
+  │ Q1  │ O motivo é legibilidade, e não teste isolado nem troca de banco    │
+  ├─────┼────────────────────────────────────────────────────────────────────┤
+  │ Q2  │ Leitura do CSV em infrastructure, regras por linha em domain, caso │
+  │     │  de uso em application ligando os dois ao repositório              │
+  ├─────┼────────────────────────────────────────────────────────────────────┤
+  │ Q3  │ Duas portas (repositório e leitor de CSV), declaradas em           │
+  │     │ application como tipos TypeScript                                  │
+  ├─────┼────────────────────────────────────────────────────────────────────┤
+  │ Q4  │ Fábrica e ponto de entrada numa raiz de composição fora das quatro │
+  │     │  camadas                                                           │
+  ├─────┼────────────────────────────────────────────────────────────────────┤
+  │ Q5  │ Caso de uso só onde há orquestração; as rotas de listagem chamam a │
+  │     │  porta do repositório                                              │
+  ├─────┼────────────────────────────────────────────────────────────────────┤
+  │ Q6  │ Funções e tipos simples, injeção por parâmetro, sem classes de     │
+  │     │ entidade nem contêiner                                             │
+  ├─────┼────────────────────────────────────────────────────────────────────┤
+  │ Q7  │ Regra de dependência verificada pelo lint do Biome, no CI          │
+  ├─────┼────────────────────────────────────────────────────────────────────┤
+  │ Q8  │ Casos de uso não escrevem no log; devolvem o resultado e a raiz de │
+  │     │  composição registra                                               │
+  └─────┴────────────────────────────────────────────────────────────────────┘
+
+  Para a Q7 conferi por script que o Biome 2.6.12 reprova os imports proibidos
+  por pasta, inclusive bibliotecas e módulos do Node dentro de domain.
+
+  O que foi escrito
+
+  - ADR-0005 (docs/adr/0005-clean-architecture-leve-pela-legibilidade.md): novo,
+    com a decisão, o motivo, o que "leve" quer dizer, sete opções descartadas e
+    as consequências.
+  - spec.md (.scratch/api-golden-raspberry/spec.md):
+    - A seção "Módulos" virou "Arquitetura em camadas", com a tabela de quem
+      importa quem e o conteúdo de cada camada.
+    - Entraram as histórias de usuário 62 e 63.
+    - "Testing Decisions" diz que o ponto de teste não muda e que os testes
+      importam só a fábrica.
+    - "Out of Scope" lista o que o critério de "leve" deixa de fora.
+    - As oito decisões estão na lista de confirmadas.
+
+  Consequências que derivei das suas respostas
+
+  - Motivos de rejeição em dois lugares: malformed_row e column_mismatch nascem
+    no leitor; invalid_year, empty_title, no_producers e duplicate_movie nascem
+    no domínio. A ordem de verificação da spec continua a mesma.
+  - Linha lida como tipo do domínio: o tipo que representa a linha vinda do
+    arquivo é declarado em domain, porque é a entrada das regras e o domínio não
+    pode importar application.
+  - Número da linha para todas as linhas: o leitor calcula linha e conteúdo de
+    todo registro, e não só dos que ele rejeita, porque o domínio precisa deles
+    para montar as Linhas rejeitadas pelas regras de negócio.
+
+  O glossário não mudou: as camadas são organização de código, e não linguagem
+  do domínio. O ADR-0004 também ficou como estava, porque continua verdadeiro: o
+  SQL fica num lugar só, agora dentro de infrastructure, e o cálculo é função
+  pura, agora em domain.

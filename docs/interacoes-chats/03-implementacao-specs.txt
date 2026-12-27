@@ -1,0 +1,915 @@
+
+❯ /tdd implemente .scratch/api-golden-raspberry/spec.md  seguindo o glossário e
+os ADRs em docs/adr
+
+/tdd Implemente a spec em .scratch/api-golden-raspberry/spec.md, seguindo o
+glossário e os ADRs em docs/adr.
+
+Trabalhe em etapas e pare ao fim de cada uma para eu revisar:
+1. Estrutura do projeto, Biome com a regra de dependência entre camadas e CI.
+2. Importação do CSV e GET /rejected-rows.
+3. GET /producers/award-intervals, com o arquivo oficial e os CSVs de cenário.
+4. GET /movies, erros padronizados e OpenAPI.
+5. README e resumo do registro de IA.
+
+Só testes de integração, sempre pela fábrica da aplicação. Em cada etapa, rode
+lint, checagem de tipos e testes, e mostre o resultado. Se a spec estiver
+ambígua ou em conflito com um ADR, pergunte antes de decidir. Não faça commit
+sem a minha aprovação.
+
+⏺ Vou começar lendo a spec, o glossário e os ADRs.
+
+  Read 2 files, ran 3 shell commands (ctrl+o to expand)
+
+⏺ Li a spec, o glossário e os cinco ADRs; as versões no npm batem com as
+  conferidas na spec. Começando a etapa 1: manifesto, dependências, Biome e o
+  primeiro teste pela fábrica.
+
+⏺ Write(package.json)
+  ⎿  Wrote 17 lines to package.json
+       1 {
+       2   "name": "golden-raspberry-awards-api",
+       3   "version": "1.0.0",
+       4   "description": "API RESTful dos indicados e vencedores da cate
+         goria Pior Filme do Golden Raspberry Awards",
+       5   "private": true,
+       6   "type": "module",
+       7   "engines": {
+       8     "node": ">=24"
+       9   },
+     … +8 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Write(test/http-conventions.test.ts)
+  ⎿  Wrote 12 lines to test/http-conventions.test.ts
+      1 import assert from "node:assert/strict";
+      2 import { test } from "node:test";
+      3 import { buildApp } from "../src/app.ts";
+      4
+      5 test("an unknown route responds 404", async (t) => {
+      6   const app = await buildApp({ logger: false });
+      7   t.after(() => app.close());
+      8
+      9   const response = await app.inject({ method: "GET", url: "/unkno
+        wn-route" });
+     … +3 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Vermelho pelo motivo certo (a fábrica não existe). Agora o mínimo para o
+  verde, mais o ponto de entrada e as configurações.
+
+⏺ Write(src/app.ts)
+  ⎿  Wrote 16 lines to src/app.ts
+       1 import fastify, { type FastifyInstance, type FastifyServerOption
+         s } from "fastify";
+       2
+       3 export type AppOptions = {
+       4   logger: FastifyServerOptions["logger"];
+       5 };
+       6
+       7 /**
+       8  * Application factory: the composition root. Builds the applica
+         tion ready to
+     … +8 lines (ctrl+o to expand)
+
+⏺ Write(src/server.ts)
+  ⎿  Wrote 12 lines to src/server.ts
+       1 import { buildApp } from "./app.ts";
+       2
+       3 // Entry point: kept minimal because it is not covered by automa
+         ted tests.
+       4 const port = Number(process.env.PORT ?? 3000);
+       5
+       6 try {
+       7   const app = await buildApp({ logger: true });
+       8   await app.listen({ port, host: "0.0.0.0" });
+       9 } catch (error) {
+     … +3 lines (ctrl+o to expand)
+
+⏺ Write(tsconfig.json)
+  ⎿  Wrote 20 lines to tsconfig.json
+       1 {
+       2   "compilerOptions": {
+       3     "target": "esnext",
+       4     "module": "nodenext",
+       5     "lib": ["esnext"],
+       6     "types": ["node"],
+       7
+       8     "noEmit": true,
+       9     "allowImportingTsExtensions": true,
+      10     "erasableSyntaxOnly": true,
+     … +10 lines (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Write(biome.json)
+  ⎿  Wrote 95 lines to biome.json
+       1 {
+       2   "$schema": "./node_modules/@biomejs/biome/configuration_schema
+         .json",
+       3   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile"
+         : true },
+       4   "files": { "includes": ["src/**", "test/**", "*.json"] },
+       5   "formatter": { "indentStyle": "space", "indentWidth": 2, "line
+         Width": 100 },
+       6   "assist": { "actions": { "source": { "organizeImports": "on" }
+          } },
+     … +89 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ A regra usa lista de permissão: as 16 violações batem exatamente com as
+  proibidas pela spec, sem acusar nenhum import permitido. Vou trocar o campo
+  recommended, marcado como obsoleto pelo Biome 2.6. · summary
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ Write(.github/workflows/ci.yml)
+  ⎿  Wrote 29 lines to .github/workflows/ci.yml
+       1 name: CI
+       2
+       3 on:
+       4   push:
+       5   pull_request:
+       6
+       7 jobs:
+       8   verify:
+       9     name: Lint, typecheck and tests
+      10     runs-on: ubuntu-latest
+     … +19 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(src/server.ts)
+  ⎿  Added 1 line, removed 1 line
+       5 
+       6  try {
+       7    const app = await buildApp({ logger: true });
+       8 -  await app.listen({ port, host: "0.0.0.0" });                 
+       8 +  await app.listen({ port });                                  
+       9  } catch (error) {
+      10    console.error(error instanceof Error ? error.message : error)
+          ;
+      11    process.exit(1);
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Etapa 1 concluída: estrutura, Biome e CI
+
+  A base do projeto está montada e verde: lint, checagem de tipos e o primeiro
+  teste pela fábrica passam. Nada foi commitado.
+
+  Resultado
+
+  ┌──────────────────────┬──────────────────────────────────────────────────┐
+  │     Verificação      │                    Resultado                     │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ npm run lint         │ Checked 6 files. No fixes applied.               │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ npm run typecheck    │ sem erros                                        │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ npm test             │ 1 teste, 1 passou                                │
+  ├──────────────────────┼──────────────────────────────────────────────────┤
+  │ npm start (manual,   │ subiu, respondeu 404 em rota inexistente e       │
+  │ porta 3999)          │ encerrou; sem aviso experimental do Node 24.21   │
+  └──────────────────────┴──────────────────────────────────────────────────┘
+
+  O que foi criado
+
+  - package.json: módulos ES, engines.node >= 24, scripts start, test,
+    typecheck, lint e format.
+  - tsconfig.json: só checa tipos. Conferi com um arquivo-sonda que enum,
+    namespace, propriedade no construtor e import sem .ts são reprovados.
+  - biome.json: lint, formatação e a regra de dependência entre camadas.
+  - .github/workflows/ci.yml: lint, typecheck e testes em Node 24, a cada push e
+    pull request.
+  - src/app.ts e src/server.ts: a fábrica e o ponto de entrada, ainda sem
+    importação nem rotas.
+  - test/http-conventions.test.ts: o primeiro teste, "rota inexistente responde
+    404", que falhou antes de a fábrica existir.
+
+  Regra de camadas
+
+  Para domain e application a regra é uma lista de permissão, e não de
+  proibição: tudo é reprovado, exceto ./** (e ../domain/** em application). Uma
+  biblioteca nova fica proibida nessas duas camadas sem ninguém precisar lembrar
+  de listá-la.
+
+  Testei com sondas temporárias nas quatro pastas, já removidas. Foram 16 erros,
+  exatamente os imports que a tabela da spec proíbe, e nenhum import permitido
+  foi acusado.
+
+  Decisões que tomei nesta etapa
+
+  - @types/node como dependência de desenvolvimento: a spec lista só TypeScript
+    e Biome, mas sem ele o tsc não conhece node:test nem node:sqlite.
+  - Pastas das camadas ainda não existem: o git não versiona pasta vazia, e cada
+    uma nasce com o primeiro arquivo, na etapa 2.
+  - A fábrica ainda não recebe o caminho do CSV: entra na etapa 2, junto com
+    MOVIES_CSV_PATH.
+  - Escuta só em localhost: a spec não define o host. Com 0.0.0.0 a aplicação
+    ficou exposta numa interface de IP público desta máquina, então deixei o
+    padrão do Fastify.
+  - Títulos dos testes em inglês: segui "código em inglês" da spec. Se preferir
+    em português para o avaliador, é barato trocar agora.
+
+  Como a etapa 2 vai ficar
+
+  Na etapa 2 só existe GET /rejected-rows, então só entram os testes de
+  importação observáveis por ele: motivos de rejeição, número da linha, conteúdo
+  original, repetidos e falhas de arquivo. Os que precisam de GET /movies ou
+  dos intervalos (Yes/YES, campo entre aspas com ;, as quatro formas do mesmo
+  arquivo) ficam para as etapas 3 e 4. Pelo mesmo motivo, a gravação de Filmes
+  no banco só aparece na etapa 3.
+
+  Ambiguidade na spec, para decidir antes da etapa 2
+
+  A spec e o ADR-0002 dizem que, entre linhas repetidas, "se mais de uma marcar
+  Vencedor, vale a primeira do arquivo". Com três linhas do mesmo Filme (a
+  primeira sem yes, a segunda e a terceira com yes), isso tem duas leituras:
+
+  - A primeira entre as que marcam Vencedor (linha 2): é o que recomendo, porque
+    a história 35 diz que a repetição não pode esconder uma Vitória.
+  - A primeira de todas (linha 1): leitura literal, mas o Filme deixaria de ser
+    Vencedor.
+
+  Qual das duas leituras vale para os repetidos, e posso commitar a etapa 1 e
+  seguir para a etapa 2?
+
+❯ Ja fiz o commit.
+
+  A primeira entre as que marcam Vencedor, garantindo que o registro é igual
+  com excecao do winner
+
+⏺ Answered Claude's questions:
+  ⎿  · Você respondeu que entre repetidos vale a primeira linha que marca
+     Vencedor, "garantindo que o registro é igual com exceção do winner". O que
+     acontece quando duas linhas têm o mesmo ano + título, mas estúdios ou
+     produtores diferentes? → São Filmes diferentes
+
+⏺ Skill(domain-modeling)
+  ⎿  Loaded skill
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Registrando a decisão sobre Filmes repetidos no glossário, no ADR-0002 e na
+  spec antes de começar os testes da etapa 2.
+
+  Ran 2 shell commands (ctrl+o to expand)
+⏺ Write(docs/adr/0002-entre-filmes-duplicados-vale-a-linha-vencedora.md)
+  ⎿  Added 10 lines, removed 4 lines
+       1  # Entre linhas duplicadas de um filme, vale a que marca vencedo
+          r
+       2 
+       3 -Como duas vitórias no mesmo ano geram um intervalo de prêmios 0
+         -, importar duas vezes a linha de um mesmo vencedor criaria um i
+         -ntervalo 0 falso para os seus produtores. Decidimos que um film
+         -e é identificado por ano + título exatos e que só uma linha por
+         - filme é importada: a que tem `winner = yes`; se nenhuma ou mai
+         -s de uma tiver, a primeira do arquivo. As demais viram linhas r
+         -ejeitadas com o motivo de duplicidade.                         
+       3 +Como duas vitórias no mesmo ano geram um intervalo de prêmios 0
+         +, importar duas vezes a linha de um mesmo vencedor criaria um i
+         +ntervalo 0 falso para os seus produtores. Decidimos que duas li
+         +nhas são o mesmo filme só quando são iguais em tudo exceto no `
+         +winner` (mesmo ano, título, estúdios e produtores) e que só uma
+         + linha por filme é importada: a primeira que tem `winner = yes`
+         +; se nenhuma tiver, a primeira do arquivo. As demais viram linh
+         +as rejeitadas com o motivo de duplicidade.                     
+       4 
+       5 -A linha escolhida vale por inteiro, inclusive estúdios e produt
+         -ores: os dados das linhas preteridas não são combinados com os 
+         -dela.                                                          
+       5 +Linhas com o mesmo ano e título, mas estúdios ou produtores dif
+         +erentes, são filmes diferentes e são todas importadas. O CSV é 
+         +a fonte de verdade: só tratamos como repetição o que o arquivo 
+         +de fato repete, e não descartamos um crédito que ele declara.  
+       6 
+       7 +A comparação é feita depois das regras por linha, com os estúdi
+         +os e os produtores já separados e na ordem do crédito. Diferenç
+         +as que essas regras já apagam, como espaços nas pontas e "A and
+         + B" contra "A, B", não separam duas linhas; a ordem dos nomes s
+         +epara.                                                         
+       8 +                                                               
+       9  ## Opções consideradas
+      10 
+      11 +- **Filme identificado só por ano + título**: era a decisão ant
+         +erior. A linha escolhida valia por inteiro e os estúdios e prod
+         +utores da preterida ficavam de fora. Abandonada porque descarta
+         +va um crédito declarado no arquivo com base só no título.      
+      12  - **Importar todas as linhas**: trata o CSV como verdade também
+           na repetição, ao custo do intervalo 0 falso.
+      10 -- **Manter a primeira linha e só aproveitar o `winner` da repet
+         -ida**: misturaria os produtores de uma linha com a vitória de o
+         -utra.                                                          
+      11 -- **Unir os produtores das linhas**: inventa um crédito que nen
+         -huma linha do arquivo declara.                                 
+      13 +- **Unir os produtores das linhas de mesmo ano e título**: inve
+         +nta um crédito que nenhuma linha do arquivo declara.           
+      14 +                                                               
+      15 +## Consequências                                               
+      16 +                                                               
+      17 +Dois vencedores com o mesmo ano e título e créditos diferentes 
+         +são dois filmes. Um produtor creditado nos dois recebe duas vit
+         +órias no mesmo ano e, com isso, um intervalo de prêmios 0. `GET
+         + /movies` pode trazer dois filmes com o mesmo ano e título.    
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ A documentação da decisão está atualizada e o csv-parse se comporta como a
+  spec descreve. Começando os ciclos vermelho → verde da etapa 2, pelo arquivo
+  oficial em GET /rejected-rows.
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+⏺ O caminho completo (leitor → regras → repositório → rota) passou nos 3 testes;
+  falta só acertar um tipo do csv-parse que a checagem de tipos reprovou.
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+⏺ Seguindo nos ciclos da etapa 2: invalid_year, empty_title e no_producers já
+  estão verdes; agora column_mismatch no leitor de CSV.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+⏺ Os quatro testes já passaram de primeira, já que o localizador de linha foi
+  escrito no primeiro ciclo. Vou quebrar o localizador de propósito para
+  confirmar que eles realmente detectam erro. · summary
+
+  Ran 7 shell commands (ctrl+o to expand)
+
+⏺ O teste de quebras mistas não detectou a remoção do record_delimiter, então
+  ele estava fraco. Vou acrescentar a variante que começa com CRLF, que é a
+  observável, e repetir a mutação.
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+⏺ Etapa 2 está quase concluída, com 33 testes passando. Ainda falta o log da
+  Importação na fábrica, a variável MOVIES_CSV_PATH no ponto de entrada e a
+  verificação final. · summary
+
+  Read 1 file, ran 2 shell commands (ctrl+o to expand)
+
+⏺ Etapa 2 concluída: Importação do CSV e GET /rejected-rows
+
+  A Importação lê o CSV, aplica as regras por linha, resolve os repetidos e
+  expõe as Linhas rejeitadas. Lint, tipos e os 33 testes passam; nada foi
+  commitado.
+
+  Resultado
+
+  ┌────────────────┬────────────────────────────────────────────────────────┐
+  │  Verificação   │                       Resultado                        │
+  ├────────────────┼────────────────────────────────────────────────────────┤
+  │ npm run lint   │ Checked 21 files. No fixes applied.                    │
+  ├────────────────┼────────────────────────────────────────────────────────┤
+  │ npm run        │ sem erros                                              │
+  │ typecheck      │                                                        │
+  ├────────────────┼────────────────────────────────────────────────────────┤
+  │ npm test       │ 33 testes, 33 passaram                                 │
+  ├────────────────┼────────────────────────────────────────────────────────┤
+  │ npm start      │ arquivo oficial: 206 Filmes, 0 rejeitadas; arquivo     │
+  │ (manual)       │ inexistente: mensagem clara e código de saída 1        │
+  └────────────────┴────────────────────────────────────────────────────────┘
+
+  No teste manual também conferi o caminho relativo em MOVIES_CSV_PATH, o
+  arquivo oficial encontrado a partir de outro diretório e os avisos no log. O
+  node:sqlite não emitiu aviso experimental no Node 24.21.
+
+  Sua decisão sobre repetidos
+
+  Registrei "são Filmes diferentes" em três lugares:
+
+  - GLOSSARY.md: Filme passa a ser identificado por ano, título, Estúdios e
+    Produtores.
+  - ADR-0002 (docs/adr/0002-entre-filmes-duplicados-vale-a-linha-vencedora.md):
+    reescrito no mesmo número, com a regra antiga (ano + título) nas opções
+    descartadas. Mantive o número porque a spec o cita e nenhum código chegou a
+    seguir a versão anterior.
+  - spec.md (.scratch/api-golden-raspberry/spec.md): seção de repetidos, esquema
+    do banco (ano + título deixa de ser único), ordenação de GET /movies, lista
+    de testes e limitações.
+
+  Duas coisas nessa regra eu decidi sozinho e vale você conferir:
+
+  - A comparação é feita depois das regras por linha. "A and B" e "A, B", ou
+    espaços a mais, continuam sendo o mesmo Filme. A ordem dos nomes separa: "A,
+    B" e "B, A" são Filmes diferentes.
+  - Consequência nos intervalos. Dois Vencedores com mesmo ano e título e
+    créditos diferentes dão duas Vitórias no mesmo ano ao Produtor em comum, ou
+    seja, um intervalo 0. Está no ADR e nas limitações da spec.
+
+  O que foi criado
+
+  - domain: row-rules.ts (src/domain/row-rules.ts) (ano, título, Produtores,
+    Estúdios, winner) e duplicate-movies.ts (src/domain/duplicate-movies.ts),
+    mais os tipos.
+  - application: ports.ts (src/application/ports.ts) e o caso de uso
+    import-movies.ts (src/application/import-movies.ts).
+  - infrastructure: csv-file-reader.ts (src/infrastructure/csv-file-reader.ts),
+    único lugar com csv-parse, e sqlite-movie-repository.ts
+    (src/infrastructure/sqlite-movie-repository.ts), único lugar com SQL.
+  - http: rejected-rows-route.ts (src/http/rejected-rows-route.ts).
+  - Raiz: a fábrica em app.ts (src/app.ts) roda a Importação e escreve o log.
+  - Testes: rejected-rows (test/rejected-rows.test.ts), duplicate-movies
+    (test/duplicate-movies.test.ts), import-file (test/import-file.test.ts) e
+    official-file (test/official-file.test.ts).
+
+  Sobre o ciclo vermelho → verde
+
+  - Testes que nasceram verdes: os de número de linha e conteúdo original,
+    porque o localizador entrou no primeiro ciclo. Quebrei o localizador de
+    propósito de duas formas e eles falharam (4 e 9 testes), depois restaurei.
+  - Um teste fraco, corrigido: o de LF e CRLF misturados não percebia a remoção
+    do record_delimiter. Acrescentei a variante que começa com CRLF, e essa
+    falha sem a opção.
+  - Sem cobertura possível nesta etapa: a opção bom: true. O trim() do
+    JavaScript já remove o BOM do nome da coluna, então não há diferença
+    observável; ficou porque a spec pede.
+
+  O que ficou para as próximas etapas, como combinado
+
+  - Filmes ainda não são gravados no banco: só as Linhas rejeitadas. A gravação
+    entra na etapa 3, junto com as Vitórias.
+  - Produtor repetido no mesmo crédito ainda não é deduplicado: retirei esse
+    trecho para ele nascer de um teste vermelho na etapa 3, onde o efeito
+    (intervalo 0 falso) é observável.
+  - Testes que dependem de GET /movies: as quatro formas do mesmo arquivo e
+    "nenhum valor com CR ou LF sobrando" ficam para a etapa 4.
+
+  Detalhes menores
+
+  - As mensagens de falha de arquivo estão em inglês, como o resto do código
+    (por exemplo, The CSV file "x" header lacks required columns: producers.).
+  - Os tipos do csv-parse não descrevem o formato entregue com raw: true; há uma
+    conversão de tipo comentada no leitor.
+
+  Não encontrei ambiguidade nova para a etapa 3. Quando você revisar e commitar,
+  sigo para GET /producers/award-intervals.
+
+❯ <ide_opened_file>The user opened the file /Users/leoweverton/Downloads/back-e
+  nd-ai-test/src/infrastructure/sqlite-movie-repository.ts in the IDE. This may
+  or may not be related to the current task.</ide_opened_file>
+
+❯ Ja fiz o commit, pode seguir para a etapa 3
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ Os 16 cenários de intervalos passaram com o cálculo atual. Agora os dois que
+  devem nascer vermelhos: Produtor repetido no mesmo crédito e a ordenação dos
+  itens.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Todos verdes (57). Como a maior parte dos cenários nasceu verde, vou conferir
+  com mutações que cada regra tem um teste que a pega.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Etapa 3 concluída: GET /producers/award-intervals
+
+  O recurso responde com o resultado esperado para o arquivo oficial e para os
+  23 cenários. Lint, tipos e os 57 testes passam; nada foi commitado.
+
+  Resultado
+
+  ┌─────────────────┬───────────────────────────────────────────────────────┐
+  │   Verificação   │                       Resultado                       │
+  ├─────────────────┼───────────────────────────────────────────────────────┤
+  │ npm run lint    │ Checked 25 files. No fixes applied.                   │
+  ├─────────────────┼───────────────────────────────────────────────────────┤
+  │ npm run         │ sem erros                                             │
+  │ typecheck       │                                                       │
+  ├─────────────────┼───────────────────────────────────────────────────────┤
+  │ npm test        │ 57 testes, 57 passaram (33 das etapas anteriores + 24 │
+  │                 │  novos)                                               │
+  ├─────────────────┼───────────────────────────────────────────────────────┤
+  │ npm start       │ 200 com Joel Silver (1, 1990 → 1991) em min e Matthew │
+  │ (manual)        │  Vaughn (13, 2002 → 2015) em max                      │
+  └─────────────────┴───────────────────────────────────────────────────────┘
+
+  O que foi criado
+
+  - domain: award-intervals.ts (src/domain/award-intervals.ts), com os tipos
+    Vitória e Intervalo de prêmios e a função pura de cálculo, incluindo a
+    ordenação por previousWin, producer e followingWin.
+  - application: o caso de uso get-award-intervals.ts
+    (src/application/get-award-intervals.ts) e a operação listWins na porta do
+    repositório.
+  - infrastructure: o repositório
+    (src/infrastructure/sqlite-movie-repository.ts) agora cria as tabelas de
+    Filmes, Produtores e a ligação entre eles, grava tudo em uma transação e
+    lista as Vitórias ordenadas por Produtor e ano.
+  - http: award-intervals-route.ts (src/http/award-intervals-route.ts), que
+    recebe o caso de uso por parâmetro.
+  - Testes: award-intervals.test.ts (test/award-intervals.test.ts) com os
+    cenários, e o teste do arquivo oficial em official-file.test.ts
+    (test/official-file.test.ts).
+
+  Sobre o ciclo vermelho → verde
+
+  - Nasceram vermelhos: o arquivo oficial (rota inexistente), o Produtor
+    repetido no mesmo crédito (dava intervalo 0 falso) e a ordenação dos itens.
+  - Nasceram verdes: os outros 21, porque o cálculo geral e a separação de
+    Produtores já atendiam aos cenários.
+  - Conferência por mutação: quebrei o código de dez formas, uma por vez, e
+    todas derrubaram ao menos um teste. Exemplos: sem o filtro de Vencedor (5
+    falhas), sem ORDER BY nas Vitórias (7), and delimitado por hífen (1, o de
+    "Rock-and-Roll"), and sem exigir delimitador (1, o de "Wes Anderson" e "Andy
+    Sand").
+
+  Pontos para você conferir
+
+  - Tabela de Filmes completa desde já: gravei título e Estúdios nesta etapa,
+    embora só sejam lidos na etapa 4, para não criar uma tabela pela metade.
+  - Desempate por followingWin sem teste: dois itens da mesma lista com o mesmo
+    Produtor e o mesmo previousWin têm sempre o mesmo followingWin, então esse
+    terceiro critério não é observável. Está implementado porque a spec pede.
+  - Consequência da sua decisão sobre repetidos, agora com teste: dois
+    Vencedores com mesmo ano e título e créditos diferentes dão intervalo 0 ao
+    Produtor em comum.
+  - Cenários de Importação vistos pelos intervalos: Yes e YES contam como
+    Vitória, arquivo sem a coluna winner dá listas vazias, e o ponto e vírgula
+    sobrando (nas duas variantes) dá o mesmo resultado do arquivo sem a sobra.
+
+  Para a etapa 4
+
+  Não encontrei ambiguidade que impeça começar. Um aviso antecipado: a resposta
+  500 para erro inesperado não tem como ser provocada pela fábrica sem uma rota
+  que falhe de propósito, e a spec não a lista entre os testes. Vou
+  implementá-la e conferir manualmente, sem teste automatizado, a menos que você
+  prefira outra saída.
+
+  Quando você revisar e commitar, sigo para GET /movies, erros padronizados e
+  OpenAPI.
+
+❯ Ja fiz o commit, pode seguir para a etapa 4
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+⏺ Filtros de GET /movies verdes (63 testes). Agora os erros padronizados: 400,
+  404 e 405 com corpo de exatamente três propriedades.
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+⏺ OpenAPI implementado e verde (68 testes). Falta a última leva da etapa 4: os
+  testes de Importação que só são observáveis por GET /movies.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ Etapa 4 concluída: GET /movies, erros padronizados e OpenAPI
+
+  Os três recursos, os erros 400/404/405 e a documentação estão prontos. Lint,
+  tipos e os 79 testes passam; nada foi commitado.
+
+  Resultado
+
+  ┌────────────────┬────────────────────────────────────────────────────────┐
+  │  Verificação   │                       Resultado                        │
+  ├────────────────┼────────────────────────────────────────────────────────┤
+  │ npm run lint   │ Checked 32 files. No fixes applied.                    │
+  ├────────────────┼────────────────────────────────────────────────────────┤
+  │ npm run        │ sem erros                                              │
+  │ typecheck      │                                                        │
+  ├────────────────┼────────────────────────────────────────────────────────┤
+  │ npm test       │ 79 testes, 79 passaram (57 anteriores + 22 novos)      │
+  ├────────────────┼────────────────────────────────────────────────────────┤
+  │ npm start      │ conferidos /movies com filtros, 400, 404, 405 com      │
+  │ (manual)       │ Allow: GET, HEAD, /docs e /openapi.json                │
+  └────────────────┴────────────────────────────────────────────────────────┘
+
+  O que foi criado
+
+  - GET /movies: movies-route.ts (src/http/movies-route.ts) valida os filtros
+    por esquema e chama a porta do repositório diretamente. O SQL ordena por
+    ano, título e ordem do arquivo, e devolve os Produtores na ordem do crédito.
+  - Erros: error-handlers.ts (src/http/error-handlers.ts) monta o corpo com
+    exatamente statusCode, error e message, distingue 405 de 404 e esconde a
+    mensagem interna no 500.
+  - OpenAPI: openapi.ts (src/http/openapi.ts) serve /openapi.json e a página
+    /docs; os esquemas ficam em schemas.ts (src/http/schemas.ts).
+  - Testes: movies (test/movies.test.ts), import-movies
+    (test/import-movies.test.ts) (a Importação vista por /movies), openapi
+    (test/openapi.test.ts) e http-conventions (test/http-conventions.test.ts).
+
+  Sobre o ciclo vermelho → verde
+
+  - Nasceram vermelhos: a listagem, a ordenação, os filtros, o 400 (vinha com a
+    propriedade code), o 405 (vinha 404) e o OpenAPI.
+  - Nasceram verdes: o 404, porque o corpo padrão do Fastify já tem as três
+    propriedades, e os 11 testes de Importação vistos por /movies, cuja lógica
+    vem da etapa 2.
+  - Conferência por mutação: treze quebras propositais, todas derrubaram ao
+    menos um teste. Entre elas: Produtores fora da ordem do crédito, desempate
+    pela ordem do arquivo invertido, 405 sem Allow, year=0 aceito e
+    /openapi.json aparecendo no próprio documento.
+
+  Pontos para você conferir
+
+  - 500 sem teste automatizado, como avisei. Conferi com um script fora do
+    repositório: uma rota que lança erro respondeu
+    {"statusCode":500,"error":"Internal Server Error","message":"An unexpected
+    error occurred."} e o detalhe foi só para o log.
+  - Filtros que o Fastify aceita por conversão: year=1986.0 e year=%201986 valem
+    como 1986 e respondem 200. Respondem 400: abc, 0, negativo, 1986.5, vazio,
+    parâmetro repetido, e winner diferente de true/false exatos (yes, 1, TRUE,
+    vazio).
+  - A mensagem do 400 é a do Fastify, por exemplo querystring/year must be
+    integer.
+  - O 405 vale para qualquer caminho com rota GET, inclusive /docs e
+    /openapi.json.
+  - /docs/json também existe: é de onde a página do Swagger UI carrega o
+    documento, com o mesmo conteúdo de /openapi.json.
+  - Motivos de rejeição em um lugar só: a lista virou uma constante em
+    rejected-row.ts (src/domain/rejected-row.ts), usada pelo tipo e pelo esquema
+    do OpenAPI.
+
+  Para a etapa 5
+
+  Não há ambiguidade que impeça começar. O que pretendo fazer:
+
+  - README em português com tudo o que a spec lista, incluindo as limitações
+    conhecidas e a nota de que o node:sqlite não emitiu aviso experimental no
+    Node 24.21.
+  - Resumo do registro de IA em docs/interacoes-chats/RESUMO.md, baseado nas
+    conversas 01 e 02 que já estão na pasta, na spec e nos ADRs. Esta conversa
+    de implementação ainda não foi exportada, então o resumo vai dizer isso e
+    apontar o nome de arquivo esperado; se você já tiver um nome em mente (por
+    exemplo 03-implementacao.txt), me diga.
+
+  Quando você revisar e commitar, sigo para a etapa 5.
+
+❯ Em parseYear (src/domain/row-rules.ts), rejeite como invalid_year o ano que
+  não passar em Number.isSafeInteger. Hoje uma linha com ano 19801980198019801,
+  mesmo não vencedora, faz GET /movies responder 500, valide ano valido.
+  Registre a regra na spec e no ADR-0001
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Reproduzido: o node:sqlite lança RangeError ao ler de volta um inteiro acima
+  de 2^53, e isso derruba GET /movies. O teste está vermelho; aplicando a
+  correção.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Corrigido: um ano que não passa em Number.isSafeInteger agora vira Linha
+  rejeitada com invalid_year, e GET /movies volta a responder 200. Lint, tipos e
+  os 80 testes passam; nada foi commitado (a etapa 4 também segue sem commit).
+
+  Causa
+
+  O ano 19801980198019801 era gravado como inteiro no SQLite, e o node:sqlite
+  lança RangeError ao ler de volta um inteiro acima de 2^53. Como a linha
+  entrava na tabela de Filmes, qualquer GET /movies que a alcançasse respondia
+  500. Eu tinha considerado esse limite na etapa 2 e deixei de fora por não
+  estar na spec, sem levantar a questão com você; foi um erro meu.
+
+  O que mudou
+
+  - Regra: parseYear em row-rules.ts (src/domain/row-rules.ts) exige só dígitos,
+    valor maior que zero e Number.isSafeInteger.
+  - Teste em rejected-rows.test.ts (test/rejected-rows.test.ts), vermelho antes
+    da correção: 19801980198019801 e 9007199254740992 são rejeitados,
+    9007199254740991 (o maior inteiro seguro) é aceito, e GET /movies responde
+    200 com os Filmes válidos.
+  - ADR-0001 (docs/adr/0001-linha-invalida-e-pulada-e-registrada.md): a
+    definição de linha inválida inclui o ano acima de Number.MAX_SAFE_INTEGER.
+  - spec.md (.scratch/api-golden-raspberry/spec.md): regra do Ano, tabela de
+    motivos, lista de testes e decisões confirmadas.
+
+  Resultado
+
+  ┌───────────────────┬─────────────────────────────────────┐
+  │    Verificação    │              Resultado              │
+  ├───────────────────┼─────────────────────────────────────┤
+  │ npm run lint      │ Checked 32 files. No fixes applied. │
+  ├───────────────────┼─────────────────────────────────────┤
+  │ npm run typecheck │ sem erros                           │
+  ├───────────────────┼─────────────────────────────────────┤
+  │ npm test          │ 80 testes, 80 passaram              │
+  └───────────────────┴─────────────────────────────────────┘
+
+  O filtro year de GET /movies
+
+  Sondei o filtro com os mesmos valores depois da correção e ele não quebra,
+  então não mexi nele:
+
+  - ?year=19801980198019801 e ?year=9007199254740993 respondem 200 com lista
+    vazia, porque nenhum Filme pode ter esse ano.
+  - ?year=1e3 é aceito como 1000: o Fastify converte a notação científica antes
+    de validar.
+
+  Se preferir 400 nesses casos, é um maximum no esquema do filtro e um teste; me
+  diga e eu incluo antes da etapa 5.
+
+❯ Em calculateAwardIntervals, troque Math.min(...)/Math.max(...) com spread por
+  um laço ou reduce, porque estoura a pilha com cerca de 130 mil intervalos.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Reproduzido com 150 mil intervalos: RangeError: Maximum call stack size
+  exceeded, respondendo 500. Aplicando a correção.
+
+  Ran 1 shell command (ctrl+o to expand)
+⏺ Corrigido: calculateAwardIntervals agora encontra o menor e o maior intervalo
+  no mesmo laço que forma os intervalos, sem Math.min(...)/Math.max(...). Lint,
+  tipos e os 81 testes passam; nada foi commitado.
+
+  O que mudou
+
+  - award-intervals.ts (src/domain/award-intervals.ts): shortest e longest são
+    atualizados a cada intervalo formado, o que também mantém a regra da spec de
+    percorrer a lista uma vez.
+  - Teste novo em award-intervals.test.ts (test/award-intervals.test.ts): um
+    Produtor com 150.001 Vitórias (150 mil intervalos, com um só mínimo e um só
+    máximo). Antes da correção respondia 500, com RangeError: Maximum call stack
+    size exceeded no log; agora responde 200 com o resultado certo.
+
+  Resultado
+
+  ┌───────────────────┬─────────────────────────────────────┐
+  │    Verificação    │              Resultado              │
+  ├───────────────────┼─────────────────────────────────────┤
+  │ npm run lint      │ Checked 32 files. No fixes applied. │
+  ├───────────────────┼─────────────────────────────────────┤
+  │ npm run typecheck │ sem erros                           │
+  ├───────────────────┼─────────────────────────────────────┤
+  │ npm test          │ 81 testes, 81 passaram              │
+  └───────────────────┴─────────────────────────────────────┘
+
+  O teste novo leva cerca de 0,9 s sozinho, e a suíte passou de uns 0,5 s para
+  1,4 s.
+
+  Um ponto parecido que encontrei e não alterei
+
+  Procurei outros usos de spread em chamada de função em src/ e não há nenhum.
+  Mas medi um custo quadrático na resolução de repetidos em duplicate-movies.ts
+  (src/domain/duplicate-movies.ts): a cada linha do mesmo Filme, o grupo é
+  copiado inteiro ([...grupo, linha]).
+
+  ┌─────────────────────────────────┬─────────────────────┐
+  │ Linhas idênticas do mesmo Filme │ Tempo da Importação │
+  ├─────────────────────────────────┼─────────────────────┤
+  │ 20.000                          │ 370 ms              │
+  ├─────────────────────────────────┼─────────────────────┤
+  │ 40.000                          │ 1.499 ms            │
+  └─────────────────────────────────┴─────────────────────┘
+
+  Não quebra, só atrasa a inicialização, e só com dezenas de milhares de
+  repetições do mesmo Filme. A correção é trocar a cópia por um push no grupo
+  existente, sem mudar comportamento. Se quiser, eu aplico junto com a etapa 4
+  antes do seu commit.
+
+❯ Adicione testes de integração para: ano 0, negativo, 1980.5 e acima do
+  inteiro seguro (linha rejeitada e GET /movies com 200); campo extra só com
+  espaços (linha aceita); URL malformada com corpo de três propriedades; erro
+  inesperado com 500 genérico, sem a mensagem interna.
+  6. Rode lint, typecheck e testes, faça um commit próprio das correções e só
+  então comece a etapa 5.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Answered Claude's questions:
+  ⎿  · A etapa 4 (GET /movies, erros padronizados e OpenAPI) ainda não foi
+     commitada: o último commit é o da etapa 3. Para as correções terem um
+     commit próprio, a etapa 4 precisa entrar antes. Como prefere? → Eu faço os
+     dois (Recomendado)
+
+⏺ Vou commitar primeiro a etapa 4 sozinha e conferir que ela passa sem as
+  correções; depois sigo com os testes novos.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ O teste da URL malformada nasceu vermelho com um defeito real: o Fastify trata
+  esse erro fora do tratador da aplicação e devolvia o corpo com code.
+  Corrigindo.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ O teste de "só dígitos" não tinha caso próprio, porque outras condições já
+  barravam os mesmos valores. Vou acrescentar os casos que só essa exigência
+  bloqueia (1e3, 0x7BC, +1980). · summary
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ Correções commitadas (475f84a), árvore limpa. Começando a etapa 5: vou ler as
+  conversas exportadas para escrever o resumo do registro de IA.
+
+  Searched for 1 pattern, ran 2 shell commands (ctrl+o to expand)
+
+⏺ Write(README.md)
+  ⎿  Wrote 224 lines to README.md
+      1 # API do Golden Raspberry Awards — Pior Filme
+      2
+      3 API RESTful que lê de um arquivo CSV a lista de indicados e vence
+        dores da categoria Pior Filme do Golden Raspberry Awards e respon
+        de qual produtor teve o maior intervalo entre dois prêmios consec
+        utivos e qual obteve dois prêmios mais rápido.
+      4
+      5 Ao iniciar, a aplicação importa o CSV para um banco SQLite em mem
+        ória. Não há nada para instalar além do Node e das dependências d
+        o projeto.
+     … +219 lines (ctrl+o to expand)
+
+⏺ README escrito. Agora o resumo do registro de IA em
+  docs/interacoes-chats/RESUMO.md.
+
+⏺ Write(docs/interacoes-chats/RESUMO.md)
+  ⎿  Wrote 90 lines to docs/interacoes-chats/RESUMO.md
+       1 # Resumo das interações com o agente de IA
+       2
+       3 Este resumo foi escrito pelo agente, ao fim da implementação. O
+         histórico completo das conversas é exportado pelo desenvolvedor
+         para esta pasta; o agente não cria nem edita esses arquivos.
+       4
+       5 O projeto foi feito com o Claude Code, em três conversas. O dese
+         nvolvedor conduziu cada uma, respondeu às perguntas de decisão e
+          revisou o resultado antes de seguir.
+       6
+     … +84 lines (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Escritos para: o avaliador do teste, que vai rodar o projeto pelo README e
+  avaliar o uso de IA pelo resumo.
+
+  Correções commitadas e etapa 5 concluída
+
+  Os testes que você pediu estão no repositório, em dois commits meus; o README
+  e o resumo do registro de IA estão prontos e ainda não commitados, aguardando
+  sua revisão.
+
+  Commits feitos
+
+  ┌───────────────────────────────────┬─────────────────────────────────────┐
+  │              Commit               │              Conteúdo               │
+  ├───────────────────────────────────┼─────────────────────────────────────┤
+  │ 4017a78 feat: 04 GET /movies,     │ a etapa 4 sozinha; conferi que      │
+  │ erros padronizados e OpenAPI      │ passa sem as correções (79 testes)  │
+  ├───────────────────────────────────┼─────────────────────────────────────┤
+  │ 475f84a fix: correções da revisão │ ano seguro, pilha, URL malformada e │
+  │  da etapa 4                       │  os testes novos                    │
+  └───────────────────────────────────┴─────────────────────────────────────┘
+
+  Testes que você pediu
+
+  - Ano 0, negativo, 1980.5 e acima do inteiro seguro: linha rejeitada com
+    invalid_year e GET /movies com 200.
+  - Campo extra só com espaços ou tabulação: linha aceita.
+  - Erro inesperado: 500 com mensagem genérica, sem a mensagem interna. O teste
+    monta a aplicação pela fábrica e depois faz o node:sqlite falhar com o
+    simulador do node:test. É o único teste com simulação, na fronteira com o
+    banco; registrei isso na spec.
+  - URL malformada: esse teste nasceu vermelho e achou um defeito real. O
+    Fastify responde esse erro fora do tratador da aplicação, e o corpo vinha
+    com code. Corrigi passando o mesmo tratador em frameworkErrors, e conferi
+    também no servidor real com curl.
+
+  A conferência por mutação mostrou que a exigência de "só dígitos" no ano
+  estava sem teste próprio, porque negativo e fracionário também caem nas outras
+  condições. Acrescentei 1e3, 0x7BC e +1980, que só ela barra.
+
+  Etapa 5
+
+  - README.md: pré-requisitos, como rodar, como trocar o CSV e a porta
+    (Linux/macOS e PowerShell), testes, os três recursos com exemplos, erros, as
+    regras para o que o enunciado não define, limitações conhecidas,
+    organização do código e links.
+  - RESUMO.md (docs/interacoes-chats/RESUMO.md): as três conversas, as skills
+    usadas, as decisões de cada uma, os commits por etapa e os defeitos que a
+    sua revisão encontrou. Diz que a conversa de implementação ainda não foi
+    exportada.
+
+  Resultado
+
+  ┌────────────────────────────────┬────────────────────────────────────────┐
+  │          Verificação           │               Resultado                │
+  ├────────────────────────────────┼────────────────────────────────────────┤
+  │ npm run lint                   │ Checked 32 files. No fixes applied.    │
+  ├────────────────────────────────┼────────────────────────────────────────┤
+  │ npm run typecheck              │ sem erros                              │
+  ├────────────────────────────────┼────────────────────────────────────────┤
+  │ npm test                       │ 85 testes, 85 passaram                 │
+  ├────────────────────────────────┼────────────────────────────────────────┤
+  │ Clone limpo com npm install,   │ 85 passaram; 206 filmes, 0 rejeitadas, │
+  │ testes e npm start             │  resultado oficial correto             │
+  └────────────────────────────────┴────────────────────────────────────────┘
+
+  Também conferi que todos os links dos dois documentos apontam para arquivos
+  que existem.
+
+  O que fica com você
+
+  - Exportar esta conversa para docs/interacoes-chats/. O resumo a cita como
+    "ainda não exportada", sem nome de arquivo; depois de exportar, vale trocar
+    essa célula da tabela pelo link.
+  - Dois pontos que levantei e não alterei: o custo quadrático com dezenas de
+    milhares de linhas idênticas do mesmo Filme (40 mil levam 1,5 s na
+    inicialização) e o filtro year aceitar 1e3 e responder 200 com lista vazia
+    para anos gigantes. O README lista o segundo como limitação.
+  - O CI ainda não rodou: o workflow só executa depois do envio ao GitHub, que é
+    um passo seu.
+
+  Posso commitar o README.md e o docs/interacoes-chats/RESUMO.md como etapa 5?

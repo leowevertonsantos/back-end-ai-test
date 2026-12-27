@@ -10,9 +10,9 @@ O projeto foi feito com o Claude Code, em três conversas. O desenvolvedor condu
 | --- | --- | --- |
 | 1. Levantamento de requisitos | [01-levantamento-requisitos.txt](01-levantamento-requisitos.txt) | configuração das skills, levantamento de requisitos a partir do enunciado e do CSV, questionamento das lacunas, glossário e ADRs 0001 a 0004 |
 | 2. Especificação e arquitetura | [02-especificacao-arquitetura.txt](02-especificacao-arquitetura.txt) | redação da spec, sete rodadas de correção pedidas pelo desenvolvedor, questionamento da arquitetura e ADR-0005 |
-| 3. Implementação | ainda não exportada quando este resumo foi escrito | as cinco etapas de implementação, com testes primeiro, e as correções da revisão |
+| 3. Implementação | [03-implementacao-specs.txt](03-implementacao-specs.txt) | as cinco etapas de implementação, com testes primeiro, e as correções da revisão |
 
-O que este resumo diz sobre a conversa 3 vem da própria conversa, da spec, dos ADRs e do histórico do git. Quando ela for exportada, o arquivo entra nesta pasta.
+A conversa 3 foi exportada depois que este resumo foi escrito. O que ele diz sobre ela vem da própria conversa, da spec, dos ADRs e do histórico do git, e não da leitura do arquivo exportado.
 
 ## Skills usadas
 
@@ -63,7 +63,7 @@ O desenvolvedor pediu a implementação em cinco etapas, parando ao fim de cada 
 | 3 | `feat: 03 criacao do endpoint para retornar as vitorias com base nos intervalos` | tabelas de filmes e produtores, consulta das vitórias e o cálculo dos intervalos |
 | 4 | `feat: 04 GET /movies, erros padronizados e OpenAPI` | listagem com filtros, erros 400, 404, 405 e 500, e a documentação |
 | Correções | `fix: correções da revisão da etapa 4` | os defeitos apontados pelo desenvolvedor na revisão |
-| 5 | commit que traz este arquivo | README e este resumo |
+| 5 | `docs: 05 README e resumo do registro de IA` | README e este resumo |
 
 Os commits das etapas 1 a 3 foram feitos pelo desenvolvedor depois de revisar. Os da etapa 4 e das correções foram feitos pelo agente, a pedido dele.
 

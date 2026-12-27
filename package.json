@@ -1,0 +1,25 @@
+{
+  "name": "golden-raspberry-awards-api",
+  "version": "1.0.0",
+  "description": "API RESTful dos indicados e vencedores da categoria Pior Filme do Golden Raspberry Awards",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check",
+    "format": "biome check --write"
+  },
+  "dependencies": {
+    "fastify": "^5.12.10"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
+}

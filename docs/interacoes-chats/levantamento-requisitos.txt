@@ -1,0 +1,502 @@
+
+❯ /setup-matt-pocock-skills
+
+⏺ Vou explorar o estado atual do repositório antes de propor a configuração.
+
+  Read 4 files, listed 1 directory, ran 1 shell command · 1 failed (ctrl+o to expand)
+
+⏺ A pasta só tem o PDF de avaliação e um CSV, sem código nem repositório git, e
+  sem docs de domínio, então vou configurar single-context sem perguntar; faltam
+  três decisões suas. · summary
+
+⏺ Answered Claude's questions:
+  ⎿  · Onde as issues deste projeto vão viver? A pasta ainda não é um
+     repositório git e não tem remote, por isso a recomendação é markdown local.
+     → Markdown local (Recomendado)
+     · Quer manter os labels padrão de triagem (needs-triage, needs-info,
+     ready-for-agent, ready-for-human, wontfix)? → Sim, manter padrão
+     (Recomendado)
+     · Não existe CLAUDE.md nem AGENTS.md na raiz. Qual arquivo devo criar para
+     receber o bloco "## Agent skills"? → CLAUDE.md
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Write(CLAUDE.md)
+  ⎿  Wrote 13 lines to CLAUDE.md
+      1 ## Agent skills
+      2
+      3 ### Issue tracker
+      4
+      5 Issues and specs live as local markdown files under `.scratch/<fe
+        ature-slug>/`. See `docs/agents/issue-tracker.md`.
+      6
+      7 ### Triage labels
+      8
+      9 The five canonical triage roles use their default names (`needs-t
+     … +5 lines (ctrl+o to expand)
+
+⏺ A configuração está pronta, com as três escolhas que você fez: issues em
+  markdown local, labels padrão de triagem e CLAUDE.md como arquivo de entrada.
+
+  Arquivos criados:
+
+  - CLAUDE.md — bloco ## Agent skills com um resumo de cada seção e o ponteiro
+    para o doc correspondente.
+  - docs/agents/issue-tracker.md — issues e specs em .scratch/<feature-slug>/,
+    um arquivo por ticket.
+  - docs/agents/triage-labels.md — os cinco papéis com os nomes padrão.
+  - docs/agents/domain.md — layout single-context: GLOSSARY.md e docs/adr/ na
+    raiz.
+
+  Os três arquivos em docs/agents/ são cópias literais dos templates da skill, e
+  escrevi tudo sem te mostrar um rascunho antes — se quiser ajustar algo, é só
+  editar os arquivos diretamente.
+
+  Não criei GLOSSARY.md, docs/adr/ nem .scratch/: as skills criam esses caminhos
+  quando houver o que registrar. Também não rodei git init, já que o tracker
+  local não precisa de remote.
+
+  As skills que passam a ler esses arquivos são to-spec, to-tickets, triage,
+  wayfinder, implement e implement-spec (tracker e labels) e domain-modeling,
+  grill-with-docs e improve-codebase-architecture (docs de domínio). Só é
+  preciso rodar esta skill de novo se você trocar de issue tracker — por
+  exemplo, ao subir o projeto para o GitHub.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/leoweverton/Downloads/back-end-ai-test/docs/agents/domain.md in the
+  IDE. This may or may not be related to the current task.</ide_opened_file>
+
+❯ @"Avaliação Outsera - Back-End.pdf"  @Movielist.csv
+  Faça o levantamento de requisitos funcionais e não funcionais com base no
+  documento de requisito passado e arquivo de dados.
+  ⎿  Read Avaliação Outsera - Back-End.pdf (146.5KB)
+  ⎿  Read Movielist.csv (207 lines)
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+⏺ Li o PDF e perfilei o CSV com um script. O sistema pedido é pequeno: 2
+  requisitos funcionais explícitos, 5 não funcionais e 3 de uso de IA; o
+  restante abaixo são regras que derivei do aviso da página 2 ("serão utilizados
+  outros conjuntos de dados") e do que o arquivo contém.
+
+  Requisitos funcionais
+
+  ┌──────┬─────────────────────────────────────────────────────────┬────────┐
+  │  ID  │                        Requisito                        │ Origem │
+  ├──────┼─────────────────────────────────────────────────────────┼────────┤
+  │ RF01 │ Ao iniciar, ler o CSV de filmes e inserir os dados no   │ PDF    │
+  │      │ banco                                                   │ §2.1   │
+  ├──────┼─────────────────────────────────────────────────────────┼────────┤
+  │      │ Expor um endpoint que retorna o(s) produtor(es) com     │ PDF    │
+  │ RF02 │ maior intervalo entre dois prêmios consecutivos e o(s)  │ §3.1   │
+  │      │ que obtiveram dois prêmios mais rápido                  │        │
+  ├──────┼─────────────────────────────────────────────────────────┼────────┤
+  │      │ A resposta segue o formato { "min": [...], "max": [...] │        │
+  │ RF03 │  }, cada item com producer, interval, previousWin,      │ PDF §6 │
+  │      │ followingWin                                            │        │
+  └──────┴─────────────────────────────────────────────────────────┴────────┘
+
+  Regras de negócio derivadas
+
+  Estas não estão escritas no PDF, mas são necessárias para o RF02 dar o
+  resultado certo com qualquer arquivo:
+
+  - RN01 – Um filme tem vários produtores. O campo producers precisa ser
+    separado por ,, por and e por , and  (esta última aparece em 5 linhas
+    de 2019). Cada produtor recebe o prêmio individualmente.
+  - RN02 – Vencedor é winner = yes. Qualquer outro valor (hoje só vazio) é
+    indicado, não vencedor.
+  - RN03 – Intervalo é entre vitórias consecutivas do mesmo produtor. Quem
+    venceu 3 vezes gera 2 intervalos, e ambos concorrem a min e max.
+  - RN04 – Empates retornam todos. min e max são listas; o exemplo do PDF mostra
+    dois itens em cada.
+  - RN05 – Sem produtor com duas vitórias, as listas vêm vazias, com status 200.
+  - RN06 – Não assumir um vencedor por ano. O arquivo tem anos com dois
+    vencedores (1986, 1990, 2015) e um sem nenhum (2007).
+  - RN07 – Ordem determinística dos itens (sugiro previousWin, depois producer),
+    para os testes não dependerem da ordem do banco.
+
+  Requisitos não funcionais
+
+  ┌───────┬──────────────────────────────────────────────────┬──────────────┐
+  │  ID   │                    Requisito                     │    Origem    │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │       │ API REST no nível 2 de Richardson: recursos com  │              │
+  │ RNF01 │ URI própria, verbos HTTP e códigos de status     │ PDF §4.1     │
+  │       │ corretos                                         │              │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │ RNF02 │ Somente testes de integração, validando que a    │ PDF §4.2     │
+  │       │ resposta bate com os dados do arquivo fornecido  │              │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │ RNF03 │ Banco em memória com SGBD embarcado (H2, SQLite  │ PDF §4.3     │
+  │       │ etc.), sem instalação externa                    │              │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │ RNF04 │ README com instruções para rodar o projeto e os  │ PDF §4.4     │
+  │       │ testes                                           │              │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │ RNF05 │ Código em repositório git público (GitHub,       │ PDF §4.5     │
+  │       │ GitLab, Bitbucket)                               │              │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │ RNF06 │ Uso de ferramentas de IA é obrigatório e será    │ PDF §5.1     │
+  │       │ avaliado                                         │              │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │       │ O repositório deve conter o registro das         │              │
+  │ RNF07 │ interações com o agente (logs, prompts/skills ou │ PDF §5.2     │
+  │       │  histórico)                                      │              │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │ RNF08 │ Qualidade e desempenho do código avaliados como  │ PDF §5.3     │
+  │       │ em uma revisão de código tradicional             │              │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │ RNF09 │ Resultado correto independentemente dos dados de │ PDF, aviso   │
+  │       │  entrada                                         │ da pág. 2    │
+  ├───────┼──────────────────────────────────────────────────┼──────────────┤
+  │       │ O arquivo CSV deve ser fácil de trocar (caminho  │ Derivado do  │
+  │ RNF10 │ configurável), já que o avaliador usará outros   │ RNF09        │
+  │       │ arquivos                                         │              │
+  └───────┴──────────────────────────────────────────────────┴──────────────┘
+
+  O que o CSV contém
+
+  - Formato: separador ;, cabeçalho year;title;studios;producers;winner, UTF-8
+    sem BOM, quebras LF, com caracteres acentuados (Joffé, –).
+  - Volume: 206 filmes, de 1980 a 2019, 42 vencedores, 359 produtores distintos
+    (94 com ao menos uma vitória).
+  - Campos obrigatórios: nenhum vazio em year, title, studios e producers.
+  - Resultado esperado para este arquivo:
+    - min: Joel Silver, intervalo 1 (1990 → 1991)
+    - max: Matthew Vaughn, intervalo 13 (2002 → 2015)
+  - Outros produtores com duas vitórias: Bo Derek (1984, 1990) e Buzz Feitshans
+    (1985, 1994).
+
+  Anomalias que encontrei nos nomes:
+
+  - Michael DeLuca (vencedor em 2008) e Michael De Luca (vencedor em 2015) são a
+    mesma pessoa com grafias diferentes. Com comparação exata, ele não conta
+    como bicampeão; se fosse unificado, o intervalo seria 7, o que não altera
+    min nem max neste arquivo.
+  - Brian Robbinsand Sharla Sumpter Bridgett (linha 171) tem um erro de
+    digitação que impede a separação; o filme não é vencedor.
+  - Sid and Marty Krofft (linha 155) vira "Sid" e "Marty Krofft"; o filme não é
+    vencedor.
+  - Outras grafias divergentes, todas sem impacto no resultado: Norm/Norman
+    Golightly, Rick Alvarez/Alvares, Steve/Steven Perry.
+
+  Pontos em aberto
+
+  1. Grafias diferentes do mesmo produtor: recomendo comparação exata (só
+     removendo espaços nas pontas), sem tentar unificar nomes parecidos. Os
+     arquivos do avaliador devem ter sido montados contando com nomes exatos, e
+     unificar por semelhança pode fundir pessoas diferentes.
+  2. Mesmo produtor vencendo duas vezes no mesmo ano: possível, já que há anos
+     com dois vencedores. Recomendo tratar como intervalo 0 e documentar no
+     README; a alternativa é ignorar o par.
+  3. Linhas inválidas no CSV (ano não numérico, colunas faltando): recomendo
+     falhar na inicialização com mensagem clara, em vez de pular a linha em
+     silêncio.
+  4. Endpoint de listagem de filmes: o §1 fala em "possibilitar a leitura da
+     lista de indicados e vencedores", mas o §3 só exige o endpoint de
+     intervalos. Recomendo não incluir, para não ampliar o que será revisado e
+     testado.
+  5. Linguagem e framework: o PDF não define; a escolha é sua.
+
+  Dois requisitos já dependem de ação fora do código: a pasta ainda não é um
+  repositório git (RNF05) e o histórico desta conversa precisa ir para o
+  repositório (RNF07).
+
+  Se quiser, transformo esse levantamento em uma spec em .scratch/ para servir
+  de base aos tickets.
+
+❯ /grill-with-docs Com base no levantamento feito acima, no enunciado e no
+arquivo .csv, me questione sobre as lacunas e decisões em aberto. User a caixa
+de questionario padrão do vscode .
+
+⏺ Skill(grilling)
+  ⎿  Loaded skill
+
+⏺ Skill(domain-modeling)
+  ⎿  Loaded skill
+
+⏺ Antes da primeira rodada, vou levantar dois fatos sozinho: o formato do
+  glossário e quais runtimes você tem instalados, para a recomendação de stack
+  não ser um chute.
+
+  Read 2 files, ran 2 shell commands (ctrl+o to expand)
+
+⏺ Encontrei Node 24.21, .NET 10, Docker e git instalados, mas sem JDK, Python do
+  sistema 3.9.6 e sem gh; agora apresento a primeira rodada de decisões
+  independentes, com a primeira opção de cada pergunta como recomendação.
+  · summary
+
+⏺ Answered Claude's questions:
+  ⎿  · Q1 — Qual stack usar na API? O enunciado não define. Na sua máquina
+     encontrei Node 24.21 e .NET 10 instalados; Maven existe, mas sem JDK. Se a
+     vaga exige uma stack específica, ela vence a minha recomendação. → Node 24
+     + TypeScript (Recomendado)
+     · Q2 — Como decidir se dois nomes são o mesmo produtor? Caso real do CSV:
+     "Michael DeLuca" venceu em 2008 e "Michael De Luca" venceu em 2015. São a
+     mesma pessoa com grafias diferentes. → O csv foi forneceido como fonte de
+     verdade, então siga a comparação exata.
+     · Q3 — O mesmo produtor vence com dois filmes no mesmo ano (há anos com
+     dois vencedores: 1986, 1990, 2015). Isso conta como um intervalo entre dois
+     prêmios? → Sim, intervalo 0 (Recomendado)
+     · Q4 — O que fazer quando o CSV tem uma linha inválida (ano não numérico,
+     título ou produtores vazios, colunas faltando)? Em qualquer opção, linhas
+     em branco e a coluna winner ausente ou vazia são aceitas normalmente. →
+     Como não há uma definição sobre se a falha em uma linha deve interromper
+     todo o processamento, vamos optar por ignorar a linha com erro e continuar
+     o processamento, registrando a falha no log e no banco de dados com a
+     identificação da linha e o motivo da falha.
+
+     Essa decião pode ser revista futuramente.
+
+⏺ Sua resposta à Q4 mudou a árvore de decisões, então preciso definir o que
+  torna uma linha inválida, o que fazer com duplicadas e se a falha gravada fica
+  legível por alguém. Em seguida passo à rodada 2, sobre regras de importação e
+  idioma. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Answered Claude's questions:
+  ⎿  · Q5 — Em que idioma ficam código e documentação? O contrato da API já é em
+     inglês (producer, interval, previousWin) e o enunciado é em português.
+     Preciso disso para começar a escrever o GLOSSARY.md. → Código EN, docs PT
+     (Recomendado)
+     · Q6 — O que torna uma linha do CSV inválida (e portanto pulada e
+     registrada)? E como interpretar a coluna winner? → Só campos essenciais
+     (Recomendado)
+     · Q7 — O mesmo filme (mesmo ano e mesmo título) aparece duas vezes no CSV.
+     Com a regra do intervalo 0 (Q3), importar as duas linhas de um vencedor
+     faria os produtores dele ganharem um intervalo 0 falso. O que fazer com a
+     segunda linha? → Rejeitar a repetida e registrar no log e banco, com
+     excecao do winner que deve sempre considerar a que tem valor.
+     · Q8 — Você decidiu gravar no banco as linhas rejeitadas (número da linha e
+     motivo). Como o banco é em memória, sem um endpoint ninguém consegue ler
+     esse registro. Exponho por HTTP? → Sim, crie um endpoint que seja simples e
+     retorne apenas o excencial (numero da linha, motivo e conteudo original).
+
+
+⏺ O Node 24 já traz SQLite 3.53 com funções de janela e roda TypeScript sem
+  build, o que vai para a rodada de arquitetura. O glossário já está criado com
+  os termos resolvidos. · summary
+
+⏺ Write(GLOSSARY.md)
+  ⎿  Wrote 46 lines to GLOSSARY.md
+      1 # Golden Raspberry Awards — Pior Filme
+      2
+      3 Lista de indicados e vencedores da categoria Pior Filme do Golden
+         Raspberry Awards, lida de um arquivo CSV, e os intervalos entre
+        as vitórias de cada produtor.
+      4
+      5 Cada termo traz entre parênteses o identificador em inglês usado
+        no código e na API.
+      6
+      7 ## Linguagem
+     … +39 lines (ctrl+o to expand)
+
+⏺ Answered Claude's questions:
+  ⎿  · Q9 — Quero confirmar como entendi sua regra de duplicadas. Cenário: a
+     linha 10 traz o filme X sem winner, com produtor A; a linha 50 traz o mesmo
+     filme X com winner = yes e produtor B. Resultado: o filme X fica como
+     vencedor, com o produtor A (da primeira linha), e a linha 50 entra como
+     linha rejeitada por duplicidade. É isso? → A linha com winner substitui
+     · Q10 — E quando o problema é no arquivo inteiro, não em uma linha: arquivo
+     não encontrado, ilegível, ou cabeçalho sem uma coluna obrigatória (year,
+     title, producers)? Não há linha a pular nesse caso. → Não sobe a aplicação
+     (Recomendado)
+     · Q11 — Como separar os produtores de um filme? O CSV usa vírgula, " and "
+     e ", and ". Um caso não tem solução automática: "Sid and Marty Krofft" é
+     uma dupla de irmãos e viraria "Sid" e "Marty Krofft". → Sempre separar
+     (Recomendado)
+     · Q12 — O §1 do enunciado fala em "possibilitar a leitura da lista de
+     indicados e vencedores", mas o §3 só exige o endpoint de intervalos.
+     Mantenho a API sem endpoint de listagem de filmes? → Adicionar GET de
+     filmes
+
+⏺ Entre linhas duplicadas, vale a que tem winner = yes (em empate, a primeira),
+  e a API ganha um GET de filmes filtrável por ano e vencedor. Nenhuma das
+  respostas mudou os termos do glossário; próxima rodada: desenho da API e base
+  técnica. · summary
+
+⏺ Answered Claude's questions:
+  ⎿  · Q13 — Quais URIs para os três recursos de leitura (filmes, intervalos de
+     prêmios, linhas rejeitadas)? Todos respondem só a GET, com JSON. → Curtas,
+     sem prefixo (Recomendado)
+     · Q14 — Como o GET de filmes devolve a lista? O arquivo atual tem 206
+     filmes; os filtros são por ano e por vencedor. → Lista completa, sem
+     paginação (Recomendado)
+     · Q15 — Qual framework HTTP em Node + TypeScript? → Fastify (Recomendado)
+     · Q16 — Como acessar o SQLite em memória? Verifiquei que o Node 24 da sua
+     máquina já traz o módulo node:sqlite funcionando, sem instalar nada. →
+     node:sqlite com SQL direto (Recomendado)
+⏺ Rodada 4 — cálculo, configuração, testes e o registro de IA.
+
+⏺ Answered Claude's questions:
+  ⎿  · Q17 — Onde fica o cálculo dos intervalos de prêmios (parear vitórias
+     consecutivas, achar mínimo e máximo, tratar empates)? → SQL lista,
+     TypeScript calcula (Recomendado)
+     · Q18 — Como o avaliador troca o arquivo CSV por outro conjunto de dados? →
+     Variável de ambiente com padrão (Recomendado)
+     · Q19 — O que os testes de integração cobrem? O enunciado exige que
+     confirmem os dados do arquivo fornecido e avisa que outros conjuntos serão
+     usados na avaliação. → Arquivo oficial + cenários (Recomendado)
+     · Q20 — O enunciado exige no repositório um registro das interações com o
+     agente de IA. Em que formato? → Histórico + resumo (Recomendado)
+
+⏺ Rodada 5 — entrega e os padrões que eu adotaria sem perguntar; prefiro que
+  você os veja antes.
+
+⏺ Answered Claude's questions:
+  ⎿  · Q21 — Onde publicar o repositório? A pasta ainda não é um repositório git
+     e o CLI gh não está instalado na sua máquina. → GitHub público
+     (Recomendado)
+     · Q22 — Quais extras entram, além do exigido? Lint, formatação e checagem
+     de tipos eu já considero parte do básico. Marque os que quiser; deixar tudo
+     desmarcado significa nenhum extra. → Documentação OpenAPI, CI rodando os
+     testes
+     · Q23 — Aceita este comportamento padrão da API? (a) Sem nenhum produtor
+     com duas vitórias: 200 com min e max vazios. (b) Itens de min e max
+     ordenados por previousWin e depois por producer. (c) Filtro inválido em
+     /movies (por exemplo year=abc): 400 com mensagem em JSON. (d) Rota
+     inexistente: 404; verbo diferente de GET: 405. (e) Filtro winner aceita
+     true ou false. → Sim, todos (Recomendado)
+     · Q24 — Aceita estes padrões técnicos? (a) TypeScript executado direto pelo
+     Node 24, sem etapa de build. (b) Testes com o executor embutido node:test,
+     sem Jest nem Vitest. (c) Porta 3000, alterável pela variável PORT. (d)
+     Tabelas: filmes, produtores e a ligação entre eles; estúdios guardados como
+     lista no próprio filme, separados só por vírgula; linhas rejeitadas em
+     tabela própria. (e) README em português com instruções de execução, testes
+     e limitações conhecidas. → Sim, todos (Recomendado)
+
+⏺ Rodada 6 — a última decisão que sobrou na árvore e o que vale registrar como
+  ADR.
+
+⏺ Answered Claude's questions:
+  ⎿  · Q25 — Como ler o CSV? Um arquivo de avaliação pode trazer campos entre
+     aspas, por exemplo um título contendo ponto e vírgula. Separar cada linha
+     por ";" quebraria nesse caso. Isso muda o que eu disse antes sobre o
+     Fastify ser a única dependência de runtime. → Biblioteca csv-parse
+     (Recomendado)
+     · Q26 — Quais decisões registro como ADR em docs/adr/? São um parágrafo
+     cada, explicando o porquê para quem ler o código depois (inclusive o
+     avaliador). Deixar tudo desmarcado significa nenhum ADR. → Linhas
+     rejeitadas (Recomendado), Identidade do produtor (Recomendado), node:sqlite
+     sem ORM, adicione também a decisão de regras duplicadas.
+
+⏺ Write(docs/adr/0001-linha-invalida-e-pulada-e-registrada.md)
+  ⎿  Wrote 15 lines to
+     docs/adr/0001-linha-invalida-e-pulada-e-registrada.md
+      1 # Linha inválida do CSV é pulada e registrada
+      2
+      3 O enunciado não diz se uma linha com erro deve interromper a impo
+        rtação. Decidimos que a importação pula a linha, continua com as
+        demais e guarda uma linha rejeitada (número da linha, conteúdo or
+        iginal e motivo) no log e no banco, legível em `GET /rejected-row
+        s`. Preferimos manter a aplicação no ar com os dados válidos a re
+        cusar um arquivo inteiro por causa de uma linha.
+      4
+      5 Uma linha é inválida quando o ano não é um inteiro positivo, o tí
+     … +11 lines (ctrl+o to expand)
+
+⏺ Write(docs/adr/0002-entre-filmes-duplicados-vale-a-linha-vencedora.md)
+  ⎿  Wrote 11 lines to
+     docs/adr/0002-entre-filmes-duplicados-vale-a-linha-vencedora.md
+      1 # Entre linhas duplicadas de um filme, vale a que marca vencedor
+      2
+      3 Como duas vitórias no mesmo ano geram um intervalo de prêmios 0,
+        importar duas vezes a linha de um mesmo vencedor criaria um inter
+        valo 0 falso para os seus produtores. Decidimos que um filme é id
+        entificado por ano + título exatos e que só uma linha por filme é
+         importada: a que tem `winner = yes`; se nenhuma ou mais de uma t
+        iver, a primeira do arquivo. As demais viram linhas rejeitadas co
+        m o motivo de duplicidade.
+      4
+     … +7 lines (ctrl+o to expand)
+
+⏺ Write(docs/adr/0003-produtor-identificado-pela-grafia-exata.md)
+  ⎿  Wrote 10 lines to
+     docs/adr/0003-produtor-identificado-pela-grafia-exata.md
+      1 # Produtor é identificado pela grafia exata do nome
+      2
+      3 O arquivo fornecido tem a mesma pessoa com grafias diferentes: "M
+        ichael DeLuca" vence em 2008 e "Michael De Luca" em 2015. Decidim
+        os comparar nomes de forma exata, removendo apenas espaços nas po
+        ntas e espaços repetidos, porque o CSV é a fonte de verdade e qua
+        lquer unificação seria um palpite nosso sobre os dados. Com isso,
+         DeLuca e De Luca são dois produtores com uma vitória cada, e não
+         um produtor com intervalo 7.
+      4
+     … +6 lines (ctrl+o to expand)
+
+⏺ Write(docs/adr/0004-node-sqlite-com-sql-direto-sem-orm.md)
+  ⎿  Wrote 15 lines to docs/adr/0004-node-sqlite-com-sql-direto-sem-orm.md
+      1 # SQLite pelo módulo embutido do Node, com SQL direto e sem ORM
+      2
+      3 O enunciado pede banco em memória com SGBD embarcado e nenhuma in
+        stalação externa. Decidimos usar o módulo `node:sqlite`, que acom
+        panha o Node, com SQL escrito à mão e concentrado em um único mód
+        ulo de repositório. Assim não há addon nativo para compilar na má
+        quina do avaliador nem geração de código para um modelo de poucas
+         tabelas.
+      4
+      5 O banco apenas lista as vitórias ordenadas; o pareamento das vitó
+     … +11 lines (ctrl+o to expand)
+
+⏺ A árvore de decisões está esgotada: 26 perguntas em 6 rodadas, sem ramo
+  pendente. Escrevi o glossário e os quatro ADRs que você pediu; nada foi
+  implementado e o git init ainda não foi feito.
+
+  O que ficou decidido
+
+  Regras de domínio
+  - Produtor é identificado pela grafia exata; DeLuca e De Luca continuam
+    separados.
+  - Duas vitórias do mesmo produtor no mesmo ano geram intervalo 0.
+  - Produtores são sempre separados por vírgula e por " and "; "Sid and Marty
+    Krofft" fica como limitação documentada.
+
+  Importação
+  - Linha inválida é pulada e registrada no log e no banco (número da linha,
+    motivo, conteúdo original).
+  - É inválida a linha com ano não inteiro, título vazio, nenhum produtor ou
+    colunas faltando; estúdio vazio é aceito e só yes marca vencedor.
+  - Entre linhas duplicadas (mesmo ano + título) vale a que tem winner = yes,
+    por inteiro; as outras viram rejeitadas.
+  - Arquivo ausente, ilegível ou sem coluna obrigatória impede a aplicação de
+    subir.
+  - O CSV é lido com csv-parse e trocado pela variável MOVIES_CSV_PATH.
+
+  API
+  - GET /producers/award-intervals, GET /movies (filtros year e winner, sem
+    paginação) e GET /rejected-rows.
+  - Listas vazias respondem 200; filtro inválido 400; rota inexistente 404;
+    outro verbo 405.
+
+  Técnica e entrega
+  - Node 24 + TypeScript sem build, Fastify, node:sqlite com SQL direto, cálculo
+    dos intervalos em função TypeScript.
+  - Testes de integração com node:test: o arquivo oficial mais CSVs de cenário.
+  - Extras: CI e documentação OpenAPI.
+  - Código em inglês, documentação em português; GitHub público; registro de IA
+    com histórico completo mais resumo.
+
+  Dois pontos que completei por conta própria
+
+  No ADR de duplicadas, sua resposta não cobria dois casos, e escrevi assim:
+  - Se mais de uma linha duplicada tem winner = yes, ou nenhuma tem, vale a
+    primeira do arquivo.
+  - A linha escolhida vale inteira, sem combinar produtores ou estúdios das
+    preteridas.
+
+  Também assumi Biome para lint e formatação, que não chegou a virar pergunta.
+
+  Arquivos criados
+
+  - GLOSSARY.md
+  - docs/adr/0001-linha-invalida-e-pulada-e-registrada.md
+  - docs/adr/0002-entre-filmes-duplicados-vale-a-linha-vencedora.md
+  - docs/adr/0003-produtor-identificado-pela-grafia-exata.md
+  - docs/adr/0004-node-sqlite-com-sql-direto-sem-orm.md
+
+  Chegamos a um entendimento compartilhado, incluindo os dois casos de
+  duplicadas e o Biome, ou quer ajustar algum ponto antes de eu seguir para a
+  spec?

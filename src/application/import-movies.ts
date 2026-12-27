@@ -22,7 +22,7 @@ export function importMovies(reader: CsvReader, repository: MovieRepository): Im
     (a, b) => a.line - b.line,
   );
 
-  repository.saveImport({ rejectedRows });
+  repository.saveImport({ movies, rejectedRows });
 
   return { movieCount: movies.length, rejectedRows, warnings: file.warnings };
 }

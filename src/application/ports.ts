@@ -1,3 +1,5 @@
+import type { Win } from "../domain/award-intervals.ts";
+import type { Movie } from "../domain/movie.ts";
 import type { RejectedRow } from "../domain/rejected-row.ts";
 import type { SourceRow } from "../domain/source-row.ts";
 
@@ -17,11 +19,14 @@ export type CsvReader = {
 
 /** What the Import stores. */
 export type ImportedData = {
+  readonly movies: readonly Movie[];
   readonly rejectedRows: readonly RejectedRow[];
 };
 
 export type MovieRepository = {
   saveImport(data: ImportedData): void;
+  /** One Win per Producer credited in each winner, ordered by Producer and year. */
+  listWins(): Win[];
   /** Rejected rows ordered by line. */
   listRejectedRows(): RejectedRow[];
 };

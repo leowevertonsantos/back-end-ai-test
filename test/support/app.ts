@@ -32,3 +32,10 @@ export async function rejectedRows(app: FastifyInstance) {
   assert.equal(response.statusCode, 200);
   return response.json();
 }
+
+/** The Award intervals as a client sees them in `GET /producers/award-intervals`. */
+export async function awardIntervals(app: FastifyInstance) {
+  const response = await app.inject({ method: "GET", url: "/producers/award-intervals" });
+  assert.equal(response.statusCode, 200);
+  return response.json();
+}

@@ -63,11 +63,14 @@ function parseYear(field: string): number | undefined {
  * A hyphen does not delimit it, so "Rock-and-Roll" stays whole.
  */
 function splitProducers(field: string): string[] {
-  return field
+  const names = field
     .split(",")
     .flatMap((piece) => piece.split(/(?<=^|\s)and(?=\s|$)/i))
     .map((name) => name.trim().replace(/\s+/g, " "))
     .filter((name) => name !== "");
+
+  // A name repeated in the same credit counts once, at its first position.
+  return [...new Set(names)];
 }
 
 /** Studios are separated by comma only. An empty field gives an empty list. */

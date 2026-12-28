@@ -21,7 +21,7 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**", "!./**"],
+                    "group": ["**", "!./**", "**/../**"],
                     "message": "domain imports nothing: no other layer, no library, no Node module (ADR-0005)."
                   }
                 ]
@@ -41,7 +41,7 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**", "!./**", "!../domain/**"],
+                    "group": ["**", "!./**", "!../domain/**", "*/**/../**"],
                     "message": "application imports only domain: no infrastructure, no http, no I/O library (ADR-0005)."
                   }
                 ]

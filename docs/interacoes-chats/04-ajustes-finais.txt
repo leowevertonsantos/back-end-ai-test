@@ -1,0 +1,550 @@
+
+❯ /code-review teste tudo o que foi feito, usando a spec em
+.scratch/api-golden-raspberry/spec.md e os ADRs em docs/adr.
+
+Além de ler o código, rode lint, checagem de tipos e testes, e suba a API com
+CSVs difíceis criados fora do projeto: empates, três vitórias, linhas inválidas
+e nenhum produtor repetido.
+
+Não altere nada. Liste os problemas por gravidade, com arquivo, linha e como
+reproduzir. Eu decido o que corrigir.
+
+⏺ Vou começar mapeando o repositório, a spec e os ADRs.
+
+  Read 1 file, ran 2 shell commands (ctrl+o to expand)
+
+⏺ 2 background agents launched (↓ to manage)
+   ├ Revisão eixo Standards
+   └ Revisão eixo Spec
+
+⏺ Os dois revisores (Standards e Spec) estão rodando em paralelo. Enquanto isso
+  faço a parte dinâmica: leio o código e rodo lint, tipos e testes.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+⏺ Lint, tipos e os 85 testes passam. Agora vou criar os CSVs difíceis fora do
+  projeto (no scratchpad) e subir a API de verdade contra eles, comparando com
+  um oráculo independente.
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+⏺ A lógica de negócio passou em todos os cenários testados até agora. Estou
+  testando carga com arquivos grandes e a superfície HTTP e o ponto de entrada.
+  · summary
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+› Message from general-purpose
+  **Eixo Standards.** Revisão só de leitura; `git status` continua limpo.
+
+  Conforme, conferido no código: sem `class`/`enum`/`namespace`; todos os
+  imports com `.ts`; identificadores em inglês; SQL só em
+  `src/infrastructure/sqlite-movie-repository.ts`; casos de uso sem log; testes
+  importam só `src/app.ts`; um único teste com simulação
+  (`test/http-conventions.test.ts:96`); nenhum teste inspeciona tabela ou log.
+
+  ## Violações de padrão documentado (duras)
+
+  1. **`biome.json:24` e `biome.json:44`: a regra de camadas tem furos.**
+  Contraria spec.md:158 e ADR-0005 ("verificada pelo lint, e não por
+  convenção"). As exceções `!./**` e `!../domain/**` aceitam caminhos que sobem
+  com `..`. Sondei com uma cópia do config fora do repo (Biome 2.6.12); passam
+  sem erro:
+     - em `src/domain`: `import "./../application/ports.ts"`;
+     - em `src/application`: `"./../infrastructure/x.ts"` e
+  `"../domain/../infrastructure/x.ts"`.
+  2. **Tickets ausentes (baixa, processo).** `docs/agents/issue-tracker.md` pede
+  `.scratch/<slug>/issues/NN-<slug>.md`. Os commits citam etapas 01 a 04, mas
+  `git log -- .scratch` só mostra `spec.md`, e `spec.md:3` segue `Status:
+  ready-for-agent`.
+
+  ## Furos de configuração (julgamento)
+
+  3. **`biome.json:64` e `biome.json:84`: `infrastructure` e `http` são listas
+  de bloqueio.** Na mesma sondagem passaram `node:sqlite` em `src/http`
+  (spec.md:150: as rotas "não conhecem o SQLite") e `../app.ts` (a raiz) nas
+  duas camadas.
+  4. **Sem override para `test/**`.** Um teste que importa `../src/domain/...`
+  passa no lint, contra spec.md:334. Os testes atuais cumprem a regra.
+
+  ## Smells (julgamento)
+
+  5. **Possível Shotgun Surgery.** O formato de `Movie` está escrito à mão em
+  `src/domain/movie.ts:2-9`, `src/http/schemas.ts:6-26` e no SQL
+  (`sqlite-movie-repository.ts:8-14,88-109`). Os filtros estão em
+  `src/application/ports.ts:27-30` e `src/http/movies-route.ts:10-19`, ligados
+  só pelo genérico de `movies-route.ts:29`. Há descrições repetidas
+  literalmente: `movie.ts:1` e `schemas.ts:8`; `award-intervals.ts:7` e
+  `schemas.ts:30`; `rejected-row.ts:13,15` e `schemas.ts:42,47`.
+  6. **Duplicated Code.** `reject()` em `src/domain/row-rules.ts:88-90` é
+  refeito inline em `src/domain/duplicate-movies.ts:33-37`.
+  7. **Possível Data Clump.** `line` + `content` viajam juntos em
+  `source-row.ts:3-4`, `rejected-row.ts:16,19` e `csv-file-reader.ts:11-12,137`.
+  O ADR-0005 veta objetos de valor, então talvez caiba suprimir.
+  8. **Possível Primitive Obsession.** Nomes de coluna são strings soltas em
+  `src/infrastructure/csv-file-reader.ts:7,40,53,72-76`; `field("typo")` compila
+  e devolve `""`.
+  9. **Tratamento de erro ligado em dois pontos pela raiz:** `src/app.ts:34` e
+  `src/app.ts:47`.
+  10. **Versão repetida:** `src/http/openapi.ts:18` e `package.json:3`.
+  11. **Testes:**
+      - `titles` duplicado em `test/movies.test.ts:78-81` e
+  `test/import-movies.test.ts:7-10`;
+      - `HEADER` declarado em 3 arquivos, enquanto o literal se repete 18 vezes
+  em `rejected-rows.test.ts` e 6 em `duplicate-movies.test.ts` (spec.md:343
+  endossa o CSV visível; sobra a inconsistência);
+      - `test/official-file.test.ts:8-11` não usa `rejectedRows()`;
+      - os helpers devolvem `any` (`test/support/app.ts:33,40,47`).
+  12. **Glossário (limítrofe).** "nominee" aparece em `movie.ts:1`,
+  `schemas.ts:8` e `openapi.ts:16`; "Indicado" está em _Evitar_ de Filme, mas a
+  própria definição usa o termo.
+
+  ## Fora do eixo
+
+  - `src/domain/duplicate-movies.ts:20` recopia o array a cada linha, o que é
+  quadrático com muitas linhas idênticas.
+
+  ## Resíduo
+
+  A cópia de sondagem ficou em
+  `/private/tmp/claude-501/s/800499355264/scratchpad/biome-probe`, fora do repo;
+  a remoção foi negada pelo sistema de permissões.
+
+⏺ Agent "Revisão eixo Standards" finished · 4m 29s
+
+⏺ Eixo Standards chegou; o de Spec ainda está rodando. Enquanto isso confirmo eu
+  mesmo os achados mais fortes e faço um fuzz do leitor de CSV pela fábrica.
+
+  Searched for 1 pattern, ran 5 shell commands (ctrl+o to expand)
+
+⏺ A parte dinâmica está concluída e os achados principais confirmados. Falta só
+  o relatório do revisor do eixo Spec, que ainda está rodando; assim que ele
+  chegar eu entrego o relatório final consolidado por gravidade.
+
+› Message from general-purpose
+  ## Eixo Spec — achados (repositório intacto, `git status` limpo)
+
+  **(a) Faltando ou parcial:** nada. As 63 stories têm implementação, cada item
+  de "O que os testes cobrem" (spec L347-410) tem teste, e o README traz as sete
+  limitações (L480-486) e os links. Não achei nada grave; todos os itens abaixo
+  foram confirmados por script fora do repo.
+
+  **(c) Implementado, mas diverge da spec — do mais grave ao menos grave**
+
+  1. **Média-baixa — 405/404 viram 400 quando a requisição traz `Content-Type:
+  application/json` com corpo vazio ou inválido.** Spec L297: "405, com o
+  cabeçalho `Allow: GET, HEAD`, para verbo não suportado em uma rota existente".
+  O Fastify lê o corpo antes do tratador de `src/http/error-handlers.ts:43-51`,
+  e o erro sai por `handleError` (:31-32).
+     - Reproduzir: `curl -i -X POST -H 'Content-Type: application/json'
+  localhost:3000/movies` responde 400 "Body cannot be empty…", sem `Allow`.
+     - `POST /nope` com o mesmo cabeçalho responde 400 em vez de 404.
+     - `test/http-conventions.test.ts:53-66` só envia requisições sem corpo.
+
+  2. **Baixa — o filtro `year` aceita valores que não são inteiro positivo.**
+  Spec L284/L286: "`year`: inteiro positivo… Filtro com valor inválido responde
+  400". Vem da coerção do Ajv em `src/http/movies-route.ts:13`.
+     - `?year=Infinity` e `?year=1e400` respondem 200 com `[]`.
+     - `?year=0x7C2`, `?year=%2B1986`, `?year=%201986` e `?year=1986.0`
+  respondem 200 com os filmes de 1986.
+     - O README L200 só admite `1986.0` e `1e3`. A regra do CSV (L377) rejeita
+  essas mesmas formas.
+     - Os casos de `test/http-conventions.test.ts:24-34` não cobrem nenhuma
+  delas.
+
+  3. **Baixa — a regra de camadas pode ser contornada.** Spec L105 e L158:
+  "import que quebre a regra… reprova o lint". Numa cópia do `biome.json` fora
+  do repo, 10 de 13 imports proibidos foram reprovados. Passaram:
+     - `./../infrastructure/x.ts` a partir de `domain` e de `application`
+  (`biome.json:24` e `:44`, por causa do `!./**`);
+     - `../domain/../infrastructure/x.ts` a partir de `application` (`:44`).
+
+  4. **Baixa — variável de ambiente vazia não cai no padrão.** Spec L162-163.
+     - `MOVIES_CSV_PATH= npm start` encerra com código 1 (`Cannot read the CSV
+  file ""`), em vez de usar o arquivo oficial (`src/app.ts:30`, `??`).
+     - `PORT= npm start` sobe numa porta aleatória (`src/server.ts:4`,
+  `Number("")` dá 0).
+
+  5. **Baixa — caminho com percent-encoding.** `POST /%6Dovies` responde 404,
+  enquanto `GET /%6Dovies` responde 200. `hasRoute` recebe o caminho cru em
+  `src/http/error-handlers.ts:44-46`. Spec L297.
+
+  6. **Informativo — asserção que não pode falhar.** Spec L392 ("em especial o
+  último campo da linha"): em `test/import-movies.test.ts:47` o último campo é
+  `winner`, um booleano, e `src/domain/row-rules.ts:43` faz `trim`, então um CR
+  grudado nunca apareceria. O comportamento está correto.
+
+  7. **Informativo — o banco nunca é fechado.** `src/app.ts:29` não registra
+  `onClose`, então `app.close()` (spec L330) não fecha o `DatabaseSync`.
+
+  **(b) Fora do pedido, inofensivo**
+  - Script `format` (`package.json:15`).
+  - `/docs/json` e `/docs/yaml`, expostos pelo plugin
+  (`src/http/openapi.ts:22`).
+  - Duas limitações a mais e seções extras no README.
+
+  **Conferido sem achado**
+  - Regex do `and`, incluindo tab, NBSP, "A and", "A.and B" e "A and-B".
+  - `Number.isSafeInteger` e zeros à esquerda.
+  - Chave de repetidos em `JSON.stringify`, sem colisão.
+  - Localização sequencial do número da linha: `indexOf` não erra, porque entre
+  o cursor e o registro só há CR/LF; testei linhas idênticas e registros de
+  várias linhas.
+  - Ordenação: o agrupamento por SQL é seguro. `/movies` ordena por bytes UTF-8
+  e os intervalos por UTF-16, e os dois só diferem com caracteres fora do BMP.
+  - HEAD, parâmetros repetidos (400), `year=0` (400) e `winner=TRUE` (400).
+  - Exemplos do README e mensagens de erro batem com as respostas reais.
+  - O Node 24.21 não emite aviso do `node:sqlite`.
+
+  Scripts e CSVs de prova:
+  /private/tmp/claude-501/s/800499355264/scratchpad/spec-agent/
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Agent "Revisão eixo Spec" finished · 6m 28s
+
+⏺ Revisão completa: 9dfa5a6..HEAD (7 commits, todo o código)
+
+  Não há problema grave. A resposta do arquivo oficial está certa e as regras de
+  negócio bateram com a spec em todos os CSVs difíceis. O pior achado é um 500
+  que qualquer cliente provoca com uma URL. Nada foi alterado: git status segue
+  limpo.
+
+  O que foi executado
+
+  - Lint, tipos e testes: npm run lint, npm run typecheck e npm test passam (85
+    de 85 testes).
+  - API real com 37 CSVs criados fora do projeto: empates em min e max, 3 e 4
+    vitórias, três vitórias no mesmo ano, nenhum produtor repetido, intervalo
+    único, todos os motivos de rejeição, BOM, CRLF, aspas, cabeçalhos estranhos,
+    150 mil linhas. Os valores de min/max, os números de linha e os motivos
+    saíram como a spec manda.
+  - Fuzz: 4000 CSVs aleatórios pela fábrica, sem nenhuma violação de número de
+    linha ou conteúdo das linhas rejeitadas.
+  - HTTP e ponto de entrada: cerca de 110 requisições (filtros, verbos,
+    caminhos, corpos) e 13 formas de subir a aplicação (arquivo ausente, porta
+    inválida ou ocupada, sinais).
+
+  Spec
+
+  Média
+
+  1. Uma URL com :nome( responde 500 em vez de 404.
+  src/http/error-handlers.ts:46 (src/http/error-handlers.ts#L46)
+  - hasRoute trata o caminho da requisição como padrão de rota, e um parêntese
+    sem fechar lança Invalid regexp expression.
+  - Reproduzir: curl -i 'localhost:3000/:x(' responde 500 e grava um erro com
+    stack no log. Vale para qualquer verbo.
+  - Mesma causa: curl -i 'localhost:3000/docs/static/*' responde 405 a um GET,
+    com Allow: GET, HEAD.
+
+  Média-baixa
+
+  2. O 405 e o 404 viram 400 quando a requisição traz Content-Type:
+  application/json com corpo vazio ou inválido. src/http/error-handlers.ts:43-51
+  (src/http/error-handlers.ts#L43-L51)
+  - O Fastify lê o corpo antes do tratador de rota não encontrada.
+  - Reproduzir: curl -i -X POST -H 'Content-Type: application/json'
+    localhost:3000/movies responde 400 "Body cannot be empty…", sem Allow.
+  - POST /nope com o mesmo cabeçalho responde 400 em vez de 404.
+  - O teste em test/http-conventions.test.ts:53-66
+    (test/http-conventions.test.ts#L53-L66) só envia requisições sem corpo.
+
+  Baixa
+
+  3. Arquivo que não é UTF-8 é importado em silêncio e pode fundir dois
+  produtores. src/infrastructure/csv-file-reader.ts:85
+  (src/infrastructure/csv-file-reader.ts#L85)
+  - Bytes inválidos viram � sem aviso nem linha rejeitada.
+  - Reproduzir: um CSV em Latin-1 com 1980;A;S;José;yes e 1985;B;S;Josè;yes
+    devolve um intervalo falso de 5 anos para Jos�.
+  - O README não lista isso como limitação.
+
+  4. Arquivo com quebra de linha só CR sobe com zero filmes e zero linhas
+  rejeitadas. src/infrastructure/csv-file-reader.ts:101
+  (src/infrastructure/csv-file-reader.ts#L101)
+  - Está conforme a spec ("um CR sozinho não é quebra de linha"), mas o
+    resultado é a API vazia que a story 41 quer evitar.
+  - O único sinal é o aviso de "no winner column" no log.
+  - Reproduzir: troque \n por \r no arquivo oficial e suba com MOVIES_CSV_PATH.
+
+  5. O filtro year aceita mais do que "inteiro positivo".
+  src/http/movies-route.ts:13 (src/http/movies-route.ts#L13)
+  - ?year=0x7C2, ?year=%2B1986 e ?year=%201986%20 respondem 200 com os filmes
+    de 1986.
+  - O revisor de Spec relata que ?year=Infinity também responde 200 com lista
+    vazia; esse eu não reproduzi.
+  - O README já admite 1986.0 e 1e3; as outras formas não estão documentadas, e
+    o CSV rejeita todas elas.
+
+  6. Variável de ambiente vazia não cai no padrão. src/app.ts:30
+  (src/app.ts#L30) e src/server.ts:4 (src/server.ts#L4)
+  - MOVIES_CSV_PATH= npm start encerra com código 1 (Cannot read the CSV file
+    "").
+  - PORT= npm start sobe em porta aleatória, e PORT=0x1000 sobe na 4096.
+
+  7. Verbo não suportado em caminho com percent-encoding responde 404.
+  src/http/error-handlers.ts:44 (src/http/error-handlers.ts#L44)
+  - Reproduzir: GET /%6dovies responde 200, mas POST /%6dovies responde 404 em
+    vez de 405.
+
+  Informativo
+
+  - Custo quadrático com linhas idênticas: src/domain/duplicate-movies.ts:20
+    (src/domain/duplicate-movies.ts#L20) recopia o array a cada linha. 100 mil
+    linhas iguais levam 8,7 s para subir, contra 1,4 s para 150 mil distintas.
+  - Asserção que não pode falhar: em test/import-movies.test.ts:47
+    (test/import-movies.test.ts#L47) o último campo é winner, um booleano já
+    aparado, então um CR grudado nunca apareceria. O comportamento em si está
+    certo.
+  - Ordenações diferentes: /movies ordena por bytes UTF-8 e os intervalos por
+    UTF-16 (src/domain/award-intervals.ts:66
+    (src/domain/award-intervals.ts#L66)). Só diferem com caracteres fora do BMP,
+    como emoji.
+  - Banco nunca fechado: src/app.ts:29 (src/app.ts#L29) não registra onClose
+    (relato do revisor).
+  - Coluna repetida no cabeçalho: vale a primeira, sem aviso
+    (src/infrastructure/csv-file-reader.ts:53
+    (src/infrastructure/csv-file-reader.ts#L53)).
+  - Fora do pedido, inofensivo: script format, /docs/json e /docs/yaml.
+
+  Requisitos faltando: nenhum. As 63 stories têm implementação e cada item de "O
+  que os testes cobrem" tem teste.
+
+  Standards
+
+  Violações de padrão documentado
+
+  1. A regra de camadas do lint pode ser contornada. biome.json:24
+  (biome.json#L24) e biome.json:44 (biome.json#L44)
+  - Contraria a spec ("um import que quebre a regra reprova o lint") e o
+    ADR-0005.
+  - Passam sem erro: "./../application/ports.ts" a partir de domain, e
+    "./../infrastructure/x.ts" ou "../domain/../infrastructure/x.ts" a partir de
+    application.
+  - Reproduzir: crie um arquivo com um desses imports na pasta e rode npm run
+    lint. Confirmei numa cópia da configuração fora do repo; os imports diretos
+    (../infrastructure/...) são reprovados como esperado.
+
+  2. Tickets de implementação ausentes (processo).
+  - docs/agents/issue-tracker.md:9 (docs/agents/issue-tracker.md#L9) pede um
+    arquivo por ticket em .scratch/<slug>/issues/.
+  - A pasta só tem spec.md, que continua com Status: ready-for-agent.
+
+  Furos de configuração (julgamento)
+
+  3. infrastructure e http usam lista de bloqueio. biome.json:64
+  (biome.json#L64) e biome.json:84 (biome.json#L84)
+  - Passam node:sqlite dentro de src/http e ../app.ts (a raiz) nas duas camadas.
+
+  4. Não há regra para test/**.
+  - Um teste que importe ../src/domain/... passa no lint, contra a decisão do
+    ponto de teste único. Os testes atuais cumprem a regra.
+
+  Smells (julgamento)
+
+  - Possível Shotgun Surgery: o formato de Movie está escrito à mão em
+    src/domain/movie.ts, src/http/schemas.ts:6-26 (src/http/schemas.ts#L6-L26) e
+    no SQL.
+  - Duplicated Code: reject() de src/domain/row-rules.ts:88
+    (src/domain/row-rules.ts#L88) é refeito em
+    src/domain/duplicate-movies.ts:33-37
+    (src/domain/duplicate-movies.ts#L33-L37).
+  - Possível Primitive Obsession: os nomes de coluna são strings soltas em
+    src/infrastructure/csv-file-reader.ts:53
+    (src/infrastructure/csv-file-reader.ts#L53); field("typo") compila.
+  - Nos testes: titles e HEADER duplicados entre arquivos, e os utilitários de
+    test/support/app.ts devolvem any.
+  - Versão repetida: src/http/openapi.ts:18 (src/http/openapi.ts#L18) e
+    package.json:3 (package.json#L3).
+
+  Resumo
+
+  Spec: 7 achados e 6 notas, o pior é o 500 por URL (item 1). Standards: 4
+  achados e 5 smells, o pior é a regra de camadas contornável (item 1).
+
+  Os CSVs, scripts e saídas ficaram em
+  /private/tmp/claude-501/s/800499355264/scratchpad/. Um dos revisores deixou lá
+  a pasta biome-probe, que ele não conseguiu apagar por permissão; está fora do
+  repositório.
+
+❯ corrija o 500 por URL e o 405 que vira 400
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(test/http-conventions.test.ts)
+  ⎿  Added 17 lines
+      48    }
+      49  });
+      50 
+      51 +test("a path written like a route pattern is an unknown route a
+         +nd responds 404", async (t) => {                               
+      52 +  const app = await startApp(t);                               
+      53 +                                                               
+      54 +  const requests = [                                           
+      55 +    { method: "GET", url: "/:x(" },                            
+      56 +    { method: "POST", url: "/:x(" },                           
+      57 +    { method: "GET", url: "/:year(^\\d+" },                    
+      58 +    { method: "GET", url: "/movies/:id" },                     
+      59 +    { method: "GET", url: "/docs/static/*" },                  
+      60 +  ] as const;                                                  
+      61 +                                                               
+      62 +  for (const request of requests) {                            
+      63 +    const response = await app.inject(request);                
+      64 +    assertErrorBody(response, 404, "Not Found");               
+      65 +  }                                                            
+      66 +});                                                            
+      67 +                                                               
+      68  const RESOURCES = ["/producers/award-intervals", "/movies", "/r
+          ejected-rows"];
+      69 
+      70  test("an unsupported verb on an existing resource responds 405 
+          with the Allow header", async (t) => {
+
+⏺ Update(test/http-conventions.test.ts)
+  ⎿  Added 22 lines
+       82    assertErrorBody(withQuery, 405, "Method Not Allowed");
+       83  });
+       84 
+       85 +test("the 405 and the 404 do not depend on the body of the req
+          +uest", async (t) => {                                         
+       86 +  const app = await startApp(t);                              
+       87 +                                                              
+       88 +  // Bodies that Fastify refuses to read: the verb or the rout
+          +e is the problem, not them.                                   
+       89 +  const unreadableBodies = [                                  
+       90 +    { headers: { "content-type": "application/json" }, payload
+          +: "" },                                                       
+       91 +    { headers: { "content-type": "application/json" }, payload
+          +: "{not json" },                                              
+       92 +    { headers: { "content-type": "text/xml" }, payload: "<movi
+          +e/>" },                                                       
+       93 +  ];                                                          
+       94 +                                                              
+       95 +  for (const body of unreadableBodies) {                      
+       96 +    for (const url of RESOURCES) {                            
+       97 +      const response = await app.inject({ method: "POST", url,
+          + ...body });                                                  
+       98 +      assertErrorBody(response, 405, "Method Not Allowed");   
+       99 +      assert.equal(response.headers.allow, "GET, HEAD");      
+      100 +    }                                                         
+      101 +                                                              
+      102 +    const unknown = await app.inject({ method: "POST", url: "/
+          +unknown-route", ...body });                                   
+      103 +    assertErrorBody(unknown, 404, "Not Found");               
+      104 +  }                                                           
+      105 +});                                                           
+      106 +                                                              
+      107  test("the three resources respond to GET and to HEAD with a JS
+           ON Content-Type", async (t) => {
+      108    const app = await startApp(t);
+      109 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(src/http/error-handlers.ts)
+  ⎿  Added 24 lines, removed 3 lines
+      35    return sendError(reply, 500, "An unexpected error occurred.")
+          ;
+      36  }
+      37 
+      38 +/** It must be registered before the routes, to see each of the
+         +m being registered. */                                         
+      39  export function registerErrorHandlers(app: FastifyInstance): vo
+          id {
+      40    app.setErrorHandler(handleError);
+      41 
+      42 +  // The paths that answer GET, noted as each route is register
+         +ed. The path of                                                
+      43 +  // a request is compared with them as plain text: `hasRoute` 
+         +would read it as                                               
+      44 +  // a route pattern, and throw on a path such as "/:x(".      
+      45 +  const pathsWithGet = new Set<string>();                      
+      46 +  app.addHook("onRoute", ({ method, url }) => {                
+      47 +    if ([method].flat().includes("GET")) pathsWithGet.add(url);
+      48 +  });                                                          
+      49 +                                                               
+      50    // Fastify answers 404 to an unsupported verb on an existing 
+          route, so the
+      42 -  // 405 has to be told apart here: the path exists when GET is
+         - routed for it.                                                
+      43 -  app.setNotFoundHandler((request, reply) => {                 
+      51 +  // 405 has to be told apart here. A GET or a HEAD that got he
+         +re matched no                                                  
+      52 +  // route, whatever its path looks like.                      
+      53 +  const answerUnmatchedRequest = (request: FastifyRequest, repl
+         +y: FastifyReply): FastifyReply => {                            
+      54      const path = request.url.split("?")[0] ?? request.url;
+      55 +    const verbIsSupported = request.method === "GET" || request
+         +.method === "HEAD";                                            
+      56 
+      46 -    if (app.hasRoute({ method: "GET", url: path })) {          
+      57 +    if (!verbIsSupported && pathsWithGet.has(path)) {          
+      58        reply.header("allow", "GET, HEAD");
+      59        return sendError(reply, 405, `${request.method} is not su
+          pported on ${path}.`);
+      60      }
+      61      return sendError(reply, 404, `Route ${request.method} ${pat
+          h} not found.`);
+      62 +  };                                                           
+      63 +                                                               
+      64 +  // Answered before Fastify reads the body of the request: a b
+         +ody it refuses                                                 
+      65 +  // would turn the 405 and the 404 into a 400.                
+      66 +  app.addHook("onRequest", async (request, reply) => {         
+      67 +    if (request.is404) return answerUnmatchedRequest(request, r
+         +eply);                                                         
+      68    });
+      69 +                                                               
+      70 +  // Still reached when a route gives the request up, as /docs 
+         +does with a                                                    
+      71 +  // static file that does not exist.                          
+      72 +  app.setNotFoundHandler(answerUnmatchedRequest);              
+      73  }
+
+⏺ Update(test/http-conventions.test.ts)
+  ⎿  Added 1 line, removed 1 line
+      42  test("an unknown route responds 404", async (t) => {
+      43    const app = await startApp(t);
+      44 
+      45 -  for (const url of ["/unknown-route", "/movies/1", "/producers
+         -"]) {                                                          
+      45 +  for (const url of ["/unknown-route", "/movies/1", "/producers
+         +", "/docs/static/unknown.js"]) {                               
+      46      const response = await app.inject({ method: "GET", url });
+      47      assertErrorBody(response, 404, "Not Found");
+      48    }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Correção aplicada e a suíte passa (87 de 87). Agora confirmo na API real, com
+  os mesmos curl que reproduziam os dois problemas.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Os dois problemas estão corrigidos, em src/http/error-handlers.ts. Lint, tipos
+  e os 87 testes passam, e repeti na API real os curl que reproduziam os
+  problemas.
+
+  - 500 por URL: GET /:x( e GET /:a(^\d+ agora respondem 404, sem erro no log. O
+    caminho da requisição passou a ser comparado como texto com os caminhos
+    registrados, em vez de ir para o hasRoute, que o lia como padrão de rota.
+  - 405 em um GET: GET /docs/static/* agora responde 404. Um GET ou HEAD que não
+    casou com nenhuma rota nunca vira 405.
+  - 405 que virava 400: POST /movies com Content-Type: application/json e corpo
+    vazio ou inválido agora responde 405 com Allow: GET, HEAD, e POST /nope com
+    o mesmo corpo responde 404. A resposta sai em um gancho onRequest, antes de
+    o Fastify ler o corpo.
+
+  O verbo QUERY nos três recursos também passou a responder 405, porque o erro
+  de Content-Type dele vinha da mesma leitura do corpo.
+
+  Acrescentei dois testes em test/http-conventions.test.ts (falhavam antes da
+  correção, com 500 e 400) e mais um caminho no teste de 404 que já existia.
+
+  Fora desta correção:
+  - O caminho com percent-encoding (POST /%6dovies responde 404 em vez de 405)
+    continua igual; era o item 7 e você não pediu.
+  - Não mexi na spec. A lista "O que os testes cobrem" ainda não menciona os
+    dois cenários novos.
+  - Não fiz commit.

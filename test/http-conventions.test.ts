@@ -42,8 +42,25 @@ test("an invalid filter in /movies responds 400", async (t) => {
 test("an unknown route responds 404", async (t) => {
   const app = await startApp(t);
 
-  for (const url of ["/unknown-route", "/movies/1", "/producers"]) {
+  for (const url of ["/unknown-route", "/movies/1", "/producers", "/docs/static/unknown.js"]) {
     const response = await app.inject({ method: "GET", url });
+    assertErrorBody(response, 404, "Not Found");
+  }
+});
+
+test("a path written like a route pattern is an unknown route and responds 404", async (t) => {
+  const app = await startApp(t);
+
+  const requests = [
+    { method: "GET", url: "/:x(" },
+    { method: "POST", url: "/:x(" },
+    { method: "GET", url: "/:year(^\\d+" },
+    { method: "GET", url: "/movies/:id" },
+    { method: "GET", url: "/docs/static/*" },
+  ] as const;
+
+  for (const request of requests) {
+    const response = await app.inject(request);
     assertErrorBody(response, 404, "Not Found");
   }
 });
@@ -63,6 +80,28 @@ test("an unsupported verb on an existing resource responds 405 with the Allow he
 
   const withQuery = await app.inject({ method: "POST", url: "/movies?year=1986" });
   assertErrorBody(withQuery, 405, "Method Not Allowed");
+});
+
+test("the 405 and the 404 do not depend on the body of the request", async (t) => {
+  const app = await startApp(t);
+
+  // Bodies that Fastify refuses to read: the verb or the route is the problem, not them.
+  const unreadableBodies = [
+    { headers: { "content-type": "application/json" }, payload: "" },
+    { headers: { "content-type": "application/json" }, payload: "{not json" },
+    { headers: { "content-type": "text/xml" }, payload: "<movie/>" },
+  ];
+
+  for (const body of unreadableBodies) {
+    for (const url of RESOURCES) {
+      const response = await app.inject({ method: "POST", url, ...body });
+      assertErrorBody(response, 405, "Method Not Allowed");
+      assert.equal(response.headers.allow, "GET, HEAD");
+    }
+
+    const unknown = await app.inject({ method: "POST", url: "/unknown-route", ...body });
+    assertErrorBody(unknown, 404, "Not Found");
+  }
 });
 
 test("the three resources respond to GET and to HEAD with a JSON Content-Type", async (t) => {
